@@ -274,6 +274,12 @@ export interface WhaleWatchOptions {
   failureNotice?: number;
   /** Stop after this many passes. For tests; a real run leaves it unset. */
   maxPasses?: number;
+  /**
+   * Also send the anomalies (📈 📚 🧱 📏 🌅) to the group. Off by default since 2026-11-29: on 27 Nov
+   * they were 156 of 446 messages. They are still detected, still logged (`delivered: "log-only"`),
+   * and still trigger the whale confirmation; only the group stops hearing about them on their own.
+   */
+  sendAnomalies?: boolean;
 }
 
 export interface WhaleWatchSummary {
@@ -419,15 +425,32 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
       errors: result.errors,
     });
 
-    if (result.engine?.marketWide) {
-      await send(marketWideText(result.engine.marketWide, now), {
+    const mw = result.engine?.marketWide;
+    if (mw && !opts.sendAnomalies && ANOMALY_KINDS.has(mw.kind)) {
+      deps.record({ type: "market-wide", at: now.toISOString(), ...mw, delivered: "log-only" });
+    } else if (mw) {
+      await send(marketWideText(mw, now), {
         type: "market-wide",
         at: now.toISOString(),
-        ...result.engine.marketWide,
+        ...mw,
       });
     }
 
     for (const signal of result.engine?.emitted ?? []) {
+      if (!opts.sendAnomalies && ANOMALY_KINDS.has(signal.kind)) {
+        deps.record({
+          type: "alert",
+          at: now.toISOString(),
+          symbol: signal.symbol,
+          kind: signal.kind,
+          severity: signal.severity,
+          surprise: Number(signal.surprise.toFixed(3)),
+          headline: signal.headline,
+          detail: signal.detail,
+          delivered: "log-only",
+        });
+        continue;
+      }
       const context = await contextFor(signal.symbol);
       const alfey = deps.labelFor?.(signal.symbol) ?? null;
       await send(whaleText(signal, now, context, alfey), {
