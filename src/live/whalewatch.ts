@@ -107,6 +107,7 @@ function tanggal(iso: string): string {
 }
 
 const DISCLAIMER = "Bukan rekomendasi beli atau jual.";
+const TRIAL_NOTE = "🧪 Sinyal uji coba: ambangnya belum final dan masih dikalibrasi.";
 
 /** A square of a different colour per level. Telegram cannot colour text, so the colour is a mark. */
 const SEVERITY_MARK: Record<Severity, string> = {
@@ -135,7 +136,7 @@ export function telegramHtml(text: string): string {
         // Already inside <b>, so the aggressor gets its mark but no second tag.
         return `<b>${line.replace(/\bHAKA\b/g, "🟢 HAKA").replace(/\bHAKI\b/g, "🔴 HAKI")}</b>`;
       }
-      if (line === DISCLAIMER) return `<i>${line}</i>`;
+      if (line === DISCLAIMER || line === TRIAL_NOTE) return `<i>${line}</i>`;
       // The AlfeySaham label (alfeylist.ts) stands out under the headline.
       if (/^(📌|📋) /u.test(line)) return `<b>${line}</b>`;
       for (const sev of Object.keys(SEVERITY_ID) as Severity[]) {
@@ -195,7 +196,9 @@ export function whaleText(signal: Signal, now: Date, context: string[] | null, l
   const words = signal.id ?? { headline: signal.headline, detail: signal.detail };
   // Until a whale is confirmed on the tape, what the screener sees is an anomaly, and the message
   // says so. The states (locked at ARB, UMA) are facts rather than anomalies and keep their own words.
-  const label = ANOMALY_KINDS.has(signal.kind) ? "Anomali · " : "";
+  // A kind still being calibrated is sent marked as a trial (owner, 2026-11-29), so nobody reads
+  // its thresholds as settled.
+  const label = ANOMALY_KINDS.has(signal.kind) ? "Anomali · " : CALIBRATING_KINDS.has(signal.kind) ? "Uji coba · " : "";
   const alfey = labelLine;
   // A detail line that already leads with its own mark (the whale layout) gets no bullet.
   const lines = [
@@ -206,6 +209,7 @@ export function whaleText(signal: Signal, now: Date, context: string[] | null, l
   ];
   if (context?.length) lines.push("", ...context);
   // No clock: Telegram stamps every message already (owner, 2026-11-26).
+  if (CALIBRATING_KINDS.has(signal.kind)) lines.push("", TRIAL_NOTE);
   lines.push("", `Level: ${SEVERITY_ID[signal.severity]}`, DISCLAIMER);
   return lines.join("\n");
 }
@@ -281,7 +285,10 @@ export interface WhaleWatchOptions {
    * and still trigger the whale confirmation; only the group stops hearing about them on their own.
    */
   sendAnomalies?: boolean;
-  /** Also send the kinds still being calibrated (absorption). Off by default: logged only. */
+  /**
+   * Send the kinds still being calibrated (absorption), marked "Uji coba". On unless set to false:
+   * the owner wants to see them in the internal group while they are tuned. Always logged.
+   */
   sendCalibrating?: boolean;
 }
 
@@ -441,7 +448,7 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
     }
 
     for (const signal of result.engine?.emitted ?? []) {
-      if ((!opts.sendAnomalies && ANOMALY_KINDS.has(signal.kind)) || (!opts.sendCalibrating && CALIBRATING_KINDS.has(signal.kind))) {
+      if ((!opts.sendAnomalies && ANOMALY_KINDS.has(signal.kind)) || (opts.sendCalibrating === false && CALIBRATING_KINDS.has(signal.kind))) {
         deps.record({
           type: "alert",
           at: now.toISOString(),
