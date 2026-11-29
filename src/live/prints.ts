@@ -126,22 +126,26 @@ export interface AdvTier {
  * Owner-approved tiers (2026-11-26, after the first afternoon live test sent 182 whales in two
  * hours, half of them just over a flat Rp50 jt floor).
  *
- * Each tier's floor equals the top of the tier below it (1% × Rp100 M = Rp1 M, 0.5% × Rp250 M =
- * Rp1,25 M), so a slightly more liquid stock never gets a LOWER threshold than a slightly less
- * liquid one. Replayed on that afternoon's log: 182 whales became 48.
+ * Each tier's floor equals the top of the tier below it, so a slightly more liquid stock never gets
+ * a LOWER threshold than a slightly less liquid one. Replayed on that afternoon's log: 182 whales
+ * became 48.
+ *
+ * Doubled on 2026-11-29 (owner): the first full day, 27 Nov, still sent 201 whales across 113
+ * stocks; replayed at 2x, 65 across 49. Shares and floors are both doubled (2% × Rp100 M = Rp2 M,
+ * 1% × Rp250 M = Rp2,5 M), so the tier edges stay continuous.
  */
 export const WHALE_TIERS: readonly AdvTier[] = [
-  { minAdv: 250_000_000_000, share: 0.0025, floor: 1_250_000_000 },
-  { minAdv: 100_000_000_000, share: 0.005, floor: 1_000_000_000 },
-  { minAdv: 5_000_000_000, share: 0.01, floor: 200_000_000 },
-  { minAdv: 0, share: 0.05, floor: 100_000_000 },
+  { minAdv: 250_000_000_000, share: 0.005, floor: 2_500_000_000 },
+  { minAdv: 100_000_000_000, share: 0.01, floor: 2_000_000_000 },
+  { minAdv: 5_000_000_000, share: 0.02, floor: 400_000_000 },
+  { minAdv: 0, share: 0.1, floor: 200_000_000 },
 ];
 
 /** Starting points. Calibrate from the log, not from intuition. */
 export const WHALE_DEFAULTS: WhaleThresholds = {
   tiers: WHALE_TIERS,
   maxValue: 25_000_000_000,
-  fallbackValue: 200_000_000,
+  fallbackValue: 400_000_000,
   sessionMultiple: 10,
   sweepSeconds: 30,
   sweepMultiple: 2,

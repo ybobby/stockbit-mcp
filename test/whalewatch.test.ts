@@ -117,7 +117,7 @@ function harness(
 
 test("an emitted signal reaches Telegram once, with its headline and level, and no clock of its own", async () => {
   const h = harness([pass({ deltas: null, reason: "first-poll" }), pass({ signals: [surge], engine: { emitted: [surge], suppressed: [], marketWide: null } })]);
-  const summary = await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  const summary = await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
 
   assert.equal(summary.alertsSent, 1);
   assert.equal(h.sent.length, 1);
@@ -135,7 +135,7 @@ test("an emitted signal reaches Telegram once, with its headline and level, and 
 
 test("detected but suppressed signals are logged, never sent", async () => {
   const h = harness([pass({ signals: [surge], engine: { emitted: [], suppressed: [{ signal: surge, emitted: false, reason: "cooldown" }], marketWide: null } })]);
-  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(h.sent.length, 0);
   const p = h.events.find((e) => e.type === "pass");
   assert.equal(p?.detected, 1);
@@ -145,14 +145,14 @@ test("detected but suppressed signals are logged, never sent", async () => {
 test("a market-wide trip is one message, not one per symbol", async () => {
   const mw = { kind: "value-surge" as const, count: 60, universe: 100, note: "60 of 100 symbols tripped value-surge at once — that is the market, not a stock." };
   const h = harness([pass({ engine: { emitted: [], suppressed: [], marketWide: mw } })]);
-  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(h.sent.length, 1);
   assert.match(h.sent[0], /serentak di 60 dari 100 saham/);
 });
 
 test("an expired session sends one message and ends the loop as auth", async () => {
   const h = harness([pass(), new Error("auth"), pass({ engine: { emitted: [surge], suppressed: [], marketWide: null } })]);
-  const summary = await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  const summary = await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(summary.ended, "auth");
   assert.equal(h.sent.length, 1);
   assert.match(h.sent[0], /mode maintenance/);
@@ -165,12 +165,12 @@ test("after a maintenance stop, the first good pass of the next run tells the gr
   const maintenance = { pending: () => flagged, set: () => { flagged = true; }, clear: () => { flagged = false; } };
   const down = harness([new Error("auth")]);
   down.deps.maintenance = maintenance;
-  await runWhaleWatch(down.deps, { intervalMs: 60_000 });
+  await runWhaleWatch(down.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(flagged, true);
 
   const up = harness([pass(), pass()]);
   up.deps.maintenance = maintenance;
-  await runWhaleWatch(up.deps, { intervalMs: 60_000 });
+  await runWhaleWatch(up.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(up.sent.filter((t) => /aktif kembali/.test(t)).length, 1);
   assert.equal(flagged, false);
 });
@@ -178,7 +178,7 @@ test("after a maintenance stop, the first good pass of the next run tells the gr
 test("repeated failures announce an outage once, then announce recovery", async () => {
   const boom = () => new Error("HTTP 502");
   const h = harness([boom(), boom(), boom(), boom(), boom(), pass()]);
-  await runWhaleWatch(h.deps, { intervalMs: 60_000, failureNotice: 3 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true, failureNotice: 3 });
   assert.equal(h.sent.length, 2, h.sent.join("\n---\n"));
   assert.match(h.sent[0], /gagal membaca data pasar 3 kali berturut-turut/);
   assert.match(h.sent[0], /BUKAN berarti pasar sepi/);
@@ -193,7 +193,7 @@ test("an empty market before the open is logged but never announced as an outage
   const h = harness([empty(), empty(), empty(), empty(), pass()]);
   let n = 0;
   h.deps.failureCounts = () => n++ >= 4;
-  await runWhaleWatch(h.deps, { intervalMs: 60_000, failureNotice: 3 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true, failureNotice: 3 });
   assert.deepEqual(h.sent, [], h.sent.join("\n---\n"));
   const failed = h.events.filter((e) => e.type === "pass-failed");
   assert.equal(failed.length, 4);
@@ -204,7 +204,7 @@ test("once trading is on, the same failures do count", async () => {
   const boom = () => new Error("HTTP 502");
   const h = harness([boom(), boom(), boom(), pass()]);
   h.deps.failureCounts = () => true;
-  await runWhaleWatch(h.deps, { intervalMs: 60_000, failureNotice: 3 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true, failureNotice: 3 });
   assert.equal(h.sent.length, 2);
   assert.match(h.sent[0], /gagal membaca data pasar 3 kali/);
 });
@@ -212,7 +212,7 @@ test("once trading is on, the same failures do count", async () => {
 test("a failed Telegram send is recorded, and does not stop the next alert", async () => {
   const e = { emitted: [surge, { ...surge, symbol: "OTHER" }], suppressed: [], marketWide: null };
   const h = harness([pass({ engine: e })], { sendError: "HTTP 429" });
-  const summary = await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  const summary = await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(h.sent.length, 2);
   assert.equal(summary.sendFailures, 2);
   const alerts = h.events.filter((x) => x.type === "alert");
@@ -224,7 +224,7 @@ test("outside the polling window nothing is polled, and closing is recorded once
   // Window open for the first two minutes, then shut.
   const closeAt = OPEN.getTime() + 2 * 60_000;
   const h = harness([pass(), pass(), pass()], { inWindow: (d) => d.getTime() < closeAt || d.getTime() >= closeAt + 10 * 60_000 });
-  await runWhaleWatch(h.deps, { intervalMs: 60_000, idleMs: 5 * 60_000 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true, idleMs: 5 * 60_000 });
   const types = h.events.map((e) => e.type);
   assert.deepEqual(types, ["session-started", "pass", "pass", "session-closed", "session-started", "pass"]);
 });
@@ -232,7 +232,7 @@ test("outside the polling window nothing is polled, and closing is recorded once
 test("a new trading day gets a fresh watcher, so yesterday's alert budget does not carry over", async () => {
   // Each sleep jumps a whole day.
   const h = harness([pass(), pass(), pass()], { stepMs: 24 * 3600_000 });
-  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(h.watchersMade(), 3);
 });
 
@@ -245,7 +245,7 @@ test("broker context is fetched once per symbol per day and a failure costs only
       throw new Error("HTTP 500");
     },
   });
-  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(calls, 1);
   assert.equal(h.sent.length, 2, "both alerts still went out");
   assert.doesNotMatch(h.sent[0], /Data broker/);
@@ -325,7 +325,7 @@ test("a follow-up gets the AlfeySaham label under its headline, and a failed lab
   const h = harness([pass({ followUps: [{ symbol: "AIMS", text: "🐋 AIMS lanjutan: beli (HAKA)\n💰 Rp 1 jt lagi" }] })]);
   h.deps.labelFor = (s) => (s === "AIMS" ? "📋 Kandidat per 26 Nov 2026" : null);
   h.deps.refreshLabels = async () => "alfey list: HTTP 500";
-  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
   assert.equal(h.sent[0], "<b>🐋 AIMS lanjutan: beli (🟢 HAKA)</b>\n<b>📋 Kandidat per 26 Nov 2026</b>\n💰 Rp 1 jt lagi");
   assert.ok(h.events.some((e) => e.type === "labels-failed"));
 });
@@ -344,4 +344,14 @@ test("the broker context is the last completed session: LATEST, unless LATEST is
   assert.equal(afterClose?.to, "2026-11-26");
   const degraded = await lastSessionBroker("2026-11-27", async (p) => (p === "LATEST" ? { ...day("2026-11-26"), degraded: true } : day("2026-11-25")));
   assert.equal(degraded?.to, "2026-11-25");
+});
+
+test("by default anomalies are logged, not sent; a whale is still sent", async () => {
+  const whale: Signal = { ...surge, kind: "whale", id: { headline: "TEST: order beli besar (HAKA)", detail: [] } };
+  const h = harness([pass({ engine: { emitted: [surge, whale], suppressed: [], marketWide: null } })]);
+  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  assert.equal(h.sent.length, 1);
+  assert.match(h.sent[0], /order beli besar/);
+  const logged = h.events.filter((e) => e.type === "alert").map((e) => [e.kind, e.delivered]);
+  assert.deepEqual(logged, [["value-surge", "log-only"], ["whale", "sent"]]);
 });

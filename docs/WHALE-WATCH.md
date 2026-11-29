@@ -19,7 +19,9 @@ bukan sinyal beli atau jual.
 | ⚠️ `uma-flag`, ⛔ `floor-locked` | Saham diberi UMA, atau terkunci di ARB dengan bid kosong. |
 | 🐋 `whale` | **Dikonfirmasi di running trade:** ada transaksi tunggal yang besar untuk ukuran saham itu, atau sapuan satu arah, lengkap dengan sisi agresor (HAKA/HAKI). Lihat bagian "Konfirmasi whale". |
 
-Sinyal 📈 📚 🧱 📏 🌅 adalah **anomali** dan pesannya diawali "Anomali ·". Kalau anomali di satu saham
+Sinyal 📈 📚 🧱 📏 🌅 adalah **anomali**. Sejak 29 Nov anomali **tidak dikirim** ke grup: tetap
+dideteksi, dicatat di log (`delivered: "log-only"`), dan tetap memicu konfirmasi whale. Pada 27 Nov
+anomali menyumbang 156 dari 446 pesan. `--send-anomalies` mengirimnya lagi, dengan awalan "Anomali ·". Kalau anomali di satu saham
 lolos konfirmasi, yang dikirim cukup satu pesan 🐋 yang menyebut anomali itu sebagai pemicunya.
 
 Telegram tidak bisa mewarnai teks, jadi warna dipasang lewat tanda di depan kata yang ditebalkan. Baris
@@ -133,20 +135,21 @@ Ambangnya **per saham**, karena Rp100 juta di saham kecil bisa sudah besar semen
 BBCA belum. Satu transaksi disebut whale kalau melewati dua ukuran sekaligus:
 
 - minimal **sekian persen dari rata-rata nilai transaksi harian 20 hari terakhir (ADV20)** saham itu,
-  menurut tier di bawah, dengan batas atas Rp25 miliar (tanpa data harian: Rp200 juta);
+  menurut tier di bawah, dengan batas atas Rp25 miliar (tanpa data harian: Rp400 juta);
 - minimal **10x rata-rata nilai per transaksi saham itu hari ini**.
 
 | ADV20 | Ambang | Paling kecil |
 | --- | --- | --- |
-| di atas Rp250 M | 0,25% × ADV20 | Rp1,25 M |
-| Rp100 sampai 250 M | 0,5% × ADV20 | Rp1 M |
-| Rp5 sampai 100 M | 1% × ADV20 | Rp200 juta |
-| di bawah Rp5 M | 5% × ADV20 | Rp100 juta |
+| di atas Rp250 M | 0,5% × ADV20 | Rp2,5 M |
+| Rp100 sampai 250 M | 1% × ADV20 | Rp2 M |
+| Rp5 sampai 100 M | 2% × ADV20 | Rp400 juta |
+| di bawah Rp5 M | 10% × ADV20 | Rp200 juta |
 
 Batas paling kecil tiap tier sama dengan puncak tier di bawahnya. Dengan begitu saham yang sedikit
 lebih ramai tidak pernah mendapat ambang yang lebih ringan di batas Rp100 M dan Rp250 M. Di batas
-Rp5 M ambangnya memang turun sedikit (dari sekitar Rp250 juta ke Rp200 juta), sesuai pilihan owner.
-Diputar ulang pada log uji live sore 26 Nov, tier ini mengubah 182 whale menjadi 48.
+Rp5 M ambangnya memang turun sedikit (dari sekitar Rp500 juta ke Rp400 juta), sesuai pilihan owner.
+Sejak 29 Nov semua share dan batas tier digandakan (owner). Hari penuh pertama, 27 Nov, masih
+mengirim 201 whale di 113 saham; diputar ulang dengan ambang 2x tinggal 65 whale di 49 saham.
 
 Pesan lanjutan tidak dibatasi jumlahnya. Ambang tier di atas sudah menjadi saringannya.
 
@@ -196,6 +199,7 @@ lebih dari 7 menit tidak dibandingkan; bacaan baru menjadi titik awal lagi.
 - `--always`: tetap polling di luar jam bursa. Hanya untuk uji coba, karena pasar yang tutup akan
   terbaca datar.
 - `--no-alfey-labels`: matikan label AlfeySaham untuk run ini (lihat di bawah).
+- `--send-anomalies`: kirim juga anomali ke grup (default: hanya dicatat di log).
 
 ### Label posisi aktif dan kandidat AlfeySaham
 

@@ -59,6 +59,7 @@ export const LIVE_COMMANDS: CommandTable = {
       "--always": "poll even outside IDX hours (testing only: a shut market reads as flat)",
       "--wide": "also watch Stockbit's top value/volume/frequency movers lists (cheap, high-lot stocks)",
       "--no-whale": "skip the running-trade confirmation and the market-wide sweep for large prints",
+      "--send-anomalies": "also send the anomalies (value surge, book imbalance, walls, band approach, awakening) to Telegram; by default they are logged only and used to trigger whale confirmation",
       "--no-alfey-labels": "do not label alerts with AlfeySaham positions/candidates (on when ALFEY_WATCHLIST_URL and ALFEY_WATCHLIST_TOKEN are set)",
       "--pretty": "indented JSON, for reading by eye",
     },
