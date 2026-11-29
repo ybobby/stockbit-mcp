@@ -163,6 +163,31 @@ Rata-rata nilai harian dibaca sekali per saham per hari (2 request) dan disimpan
 sapuan, slot aktif, dan `sweepGap` kalau sapuan pasar kehabisan halaman). Ambang ada di
 `WHALE_DEFAULTS` (`src/live/prints.ts`) dan batas request di `CONFIRM_LIMITS` (`src/live/confirm.ts`).
 
+### Antrean terserap transaksi kecil (🧽, masih kalibrasi)
+
+Whale melihat sisi agresor. Penjual besar yang memasang limit sell di beberapa harga lalu membiarkan
+banyak pembeli kecil memakannya tidak pernah terlihat sebagai whale: setiap transaksinya kecil dan
+agresornya pembeli. Detektor ini menangkap pola itu, dan kebalikannya (antrean beli besar yang menyerap
+banyak jual kecil).
+
+Untuk saham yang transaksinya di antara dua bacaan order book minimal setara ambang whale-nya, watcher
+membaca seluruh running trade di rentang itu (maksimal 3 saham per menit, 2 halaman per saham), lalu
+memberi tanda kalau semua ini terpenuhi:
+
+- minimal 30 transaksi di satu sisi, dan sisi itu memegang minimal 70% nilai;
+- tidak ada satu transaksi pun yang mencapai ambang whale, dan median transaksinya maksimal 5% ambang;
+- nilai yang termakan minimal 1x ambang whale, terkumpul di paling banyak 3 level harga yang memegang
+  minimal 80% nilai sisi itu (harga tertahan, tidak lari);
+- di salah satu level itu ada antrean awal minimal setengah ambang, atau antrean terisi lagi selama
+  dimakan sebesar itu.
+
+Pesannya menyebut nilai yang termakan, jumlah dan median transaksi, isi ulang antrean, serta antrean
+awal beserta jumlah order-nya. Pelaku di balik antrean tetap tidak terlihat.
+
+Sejak 29 Nov sinyal ini **hanya dicatat di log** (`kind: "absorption"`, `delivered: "log-only"`)
+sambil dikalibrasi. `--send-absorption` mengirimnya ke grup. Ambang ada di `ABSORPTION_DEFAULTS`
+(`src/live/absorption.ts`), batas request di `CONFIRM_LIMITS`.
+
 ### Dari mana angkanya
 
 Sejak 26 Nov 2026, semua detektor menghitung dari **order book** masing-masing saham. Order book
@@ -200,6 +225,7 @@ lebih dari 7 menit tidak dibandingkan; bacaan baru menjadi titik awal lagi.
   terbaca datar.
 - `--no-alfey-labels`: matikan label AlfeySaham untuk run ini (lihat di bawah).
 - `--send-anomalies`: kirim juga anomali ke grup (default: hanya dicatat di log).
+- `--send-absorption`: kirim juga sinyal antrean terserap 🧽 ke grup (default: hanya dicatat di log).
 
 ### Label posisi aktif dan kandidat AlfeySaham
 

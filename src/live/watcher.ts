@@ -38,7 +38,8 @@ import {
   type Thresholds,
 } from "./signals.js";
 import { AlertEngine, FATIGUE_DEFAULTS, type EngineResult } from "./alertengine.js";
-import { WhaleConfirmer, type Flagged } from "./confirm.js";
+import { WhaleConfirmer, type AbsorptionCandidate, type Flagged } from "./confirm.js";
+import { absorptionSignal } from "./absorption.js";
 import { followUpText, whaleSignal } from "./prints.js";
 import type { WatchSpec } from "./promptspec.js";
 import type { TradeDelta } from "./tape.js";
@@ -148,6 +149,8 @@ export interface PassResult {
   ranked?: boolean;
   /** Follow-up lines for stocks already announced as whales. Sent as they are, outside the engine. */
   followUps?: { symbol: string; text: string }[];
+  /** What the absorption check did this pass, for the log. */
+  absorption?: { requests: number; found: number };
   /** What the confirmation stage did this pass, for the log. */
   whale?: { requests: number; confirmed: number; swept: number; slots: string[]; sweepGap: boolean };
 }
@@ -325,6 +328,7 @@ export class SignalWatcher {
     const deltas: TradeDelta[] = [];
     const booksRead: string[] = [];
     const bookInfo = new Map<string, { price: number; sessionMeanPrint: number | null }>();
+    const absorptionCandidates: AbsorptionCandidate[] = [];
     // Every detector reports through this, so a movers-only symbol is labelled whichever one fired.
     const add = (s: Signal | null, c: BookCandidate) => {
       if (s) signals.push(c.source === "movers" ? tagWide(s, c.lists) : s);
@@ -357,6 +361,16 @@ export class SignalWatcher {
       if (d) deltas.push(d);
       // A stale previous book is no baseline for the book detectors either.
       const previousBook = fresh ? m.lastBook : undefined;
+      if (d && previousBook && this.enabled("absorption")) {
+        absorptionCandidates.push({
+          symbol: c.symbol,
+          previous: previousBook,
+          book,
+          windowSeconds: d.seconds,
+          tradedValue: d.value,
+          sessionMeanPrint: book.frequency > 0 ? book.value / book.frequency : null,
+        });
+      }
 
       if (d && this.enabled("value-surge") && !(this.opts.spec.minValue !== null && d.value < this.opts.spec.minValue)) {
         // A symbol that has been firing all session gets a harder gate, per the adaptive rule.
@@ -431,6 +445,15 @@ export class SignalWatcher {
       whale = { requests: r.requests, confirmed: r.confirmed.size, swept: r.swept.length, slots: r.slots, sweepGap: r.sweepGap };
     }
 
+    // ---- absorption: resting size taken by many small prints (log-only while calibrating) ----
+    let absorption: PassResult["absorption"];
+    if (this.confirmer && absorptionCandidates.length) {
+      const a = await this.confirmer.absorption(absorptionCandidates, now);
+      errors.push(...a.errors);
+      for (const f of a.findings) signals.push(absorptionSignal(f));
+      absorption = { requests: a.requests, found: a.findings.length };
+    }
+
     // On the first pass every book read is a fresh baseline, so nothing can be differenced yet.
     const firstPass = this.passes === 0;
     this.passes++;
@@ -447,6 +470,7 @@ export class SignalWatcher {
       ...(ranked ? { ranked: true } : {}),
       ...(followUps ? { followUps } : {}),
       ...(whale ? { whale } : {}),
+      ...(absorption ? { absorption } : {}),
       deltas: noDelta ? null : deltas,
       ...(noDelta && firstPass ? { reason: "first-poll" as const } : {}),
       signals,
