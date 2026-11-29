@@ -30,7 +30,15 @@ export type SignalKind =
   | "uma-flag"
   | "floor-locked"
   /** A large aggressive print confirmed on the running-trade tape. See `prints.ts`. */
-  | "whale";
+  | "whale"
+  /** Resting size absorbed by many small aggressive prints. See `absorption.ts`. */
+  | "absorption";
+
+/**
+ * Kinds still being calibrated: detected and logged, sent to the group only on request
+ * (`--send-absorption`). Not anomalies: they do not trigger the whale confirmation.
+ */
+export const CALIBRATING_KINDS: ReadonlySet<SignalKind> = new Set<SignalKind>(["absorption"]);
 
 /** Kinds the screener reports before (or without) a tape confirmation: anomalies, not whales. */
 export const ANOMALY_KINDS: ReadonlySet<SignalKind> = new Set<SignalKind>([

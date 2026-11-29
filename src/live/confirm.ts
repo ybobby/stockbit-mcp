@@ -36,6 +36,8 @@ import {
   type WhaleFinding,
   type WhaleThresholds,
 } from "./prints.js";
+import { judgeAbsorption, ABSORPTION_DEFAULTS, type AbsorptionFinding } from "./absorption.js";
+import type { OrderBook } from "./orderbook.js";
 
 /** The running-trade rows of one response, wherever the envelope put them. */
 function rowsOf(body: unknown): unknown[] {
@@ -196,6 +198,9 @@ export interface ConfirmLimits {
    * which were two hours old, and sent two of them as whales. The tape runs 1-8 s behind.
    */
   maxPrintAgeSeconds: number;
+  /** Stocks whose full tape is read per pass for the absorption check, and pages per stock. */
+  maxAbsorptionReads: number;
+  absorptionPages: number;
 }
 
 export const CONFIRM_LIMITS: ConfirmLimits = {
@@ -210,6 +215,8 @@ export const CONFIRM_LIMITS: ConfirmLimits = {
   slotMaxMs: 30 * 60_000,
   defaultWindowSeconds: 300,
   maxPrintAgeSeconds: 180,
+  maxAbsorptionReads: 3,
+  absorptionPages: 2,
 };
 
 /** A stock the screener flagged, with what the confirmation needs to know about it. */
@@ -257,6 +264,17 @@ const wibSeconds = (now: Date): number => {
  * One trading day of confirmation state: the watch slots, the market-wide cursor, the ADV cache.
  * A new day gets a new instance, the same way the screener does.
  */
+/** One stock between two of its book reads, offered to the absorption check. */
+export interface AbsorptionCandidate {
+  symbol: string;
+  previous: OrderBook;
+  book: OrderBook;
+  windowSeconds: number;
+  /** Rupiah traded between the two reads (from the book's cumulative value). */
+  tradedValue: number;
+  sessionMeanPrint: number | null;
+}
+
 export class WhaleConfirmer {
   private readonly slots = new Map<string, Slot>();
   private sweepCursor: number | null = null;
@@ -276,6 +294,44 @@ export class WhaleConfirmer {
       await this.adv.load(symbol, now);
     }
     return whaleThreshold({ adv20: this.adv.get(symbol), sessionMeanPrint }, this.t);
+  }
+
+  /**
+   * The absorption check (`absorption.ts`): for the stocks that traded the most, relative to their
+   * own whale threshold, between two book reads, read every print in that window and look for
+   * resting size taken by many small aggressive prints. Bounded by `maxAbsorptionReads`.
+   */
+  async absorption(
+    candidates: AbsorptionCandidate[],
+    now: Date = new Date(),
+  ): Promise<{ findings: AbsorptionFinding[]; requests: number; errors: string[] }> {
+    const out = { findings: [] as AbsorptionFinding[], requests: 0, errors: [] as string[] };
+    const nowSec = wibSeconds(now);
+    const budget = { adv: this.limits.maxAdvFetches };
+    const ranked: { c: AbsorptionCandidate; th: Threshold; ratio: number }[] = [];
+    for (const c of candidates) {
+      const th = await this.thresholdFor(c.symbol, c.sessionMeanPrint, budget, now);
+      if (!th) continue;
+      const ratio = c.tradedValue / (th.value * ABSORPTION_DEFAULTS.minMultiple);
+      if (ratio >= 1) ranked.push({ c, th, ratio });
+    }
+    ranked.sort((a, b) => b.ratio - a.ratio);
+    for (const { c, th } of ranked.slice(0, this.limits.maxAbsorptionReads)) {
+      try {
+        const read = await readTape({
+          symbol: c.symbol,
+          minimumLot: 1,
+          sinceSeconds: nowSec - Math.max(60, c.windowSeconds),
+          maxPages: this.limits.absorptionPages,
+        });
+        out.requests += read.pages;
+        const finding = judgeAbsorption(read.prints, c.previous, c.book, th, read.gap);
+        if (finding) out.findings.push(finding);
+      } catch (err) {
+        out.errors.push(`absorption ${c.symbol}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return out;
   }
 
   async run(flagged: Flagged[], now: Date = new Date()): Promise<ConfirmResult> {

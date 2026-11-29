@@ -37,7 +37,7 @@ import { wibTodayIso } from "../core/sessionclock.js";
 import type { BandarContext } from "./bandar.js";
 import type { PassResult } from "./watcher.js";
 import type { EngineResult } from "./alertengine.js";
-import { ANOMALY_KINDS, numId, rupiahId, type Severity, type Signal, type SignalKind } from "./signals.js";
+import { ANOMALY_KINDS, CALIBRATING_KINDS, numId, rupiahId, type Severity, type Signal, type SignalKind } from "./signals.js";
 
 /* ------------------------------------ the clock ------------------------------------ */
 
@@ -74,6 +74,7 @@ const MARK: Record<SignalKind, string> = {
   "band-approach": "📏",
   "uma-flag": "⚠️",
   "floor-locked": "⛔",
+  absorption: "🧽",
 };
 
 const SEVERITY_ID: Record<Severity, string> = {
@@ -280,6 +281,8 @@ export interface WhaleWatchOptions {
    * and still trigger the whale confirmation; only the group stops hearing about them on their own.
    */
   sendAnomalies?: boolean;
+  /** Also send the kinds still being calibrated (absorption). Off by default: logged only. */
+  sendCalibrating?: boolean;
 }
 
 export interface WhaleWatchSummary {
@@ -418,6 +421,7 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
       ...(result.ranked ? { ranked: true } : {}),
       booksRead: result.booksRead.length,
       ...(result.whale ? { whale: result.whale } : {}),
+      ...(result.absorption ? { absorption: result.absorption } : {}),
       baseline: result.deltas === null,
       ...(result.reason ? { reason: result.reason } : {}),
       detected: result.signals.length,
@@ -437,7 +441,7 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
     }
 
     for (const signal of result.engine?.emitted ?? []) {
-      if (!opts.sendAnomalies && ANOMALY_KINDS.has(signal.kind)) {
+      if ((!opts.sendAnomalies && ANOMALY_KINDS.has(signal.kind)) || (!opts.sendCalibrating && CALIBRATING_KINDS.has(signal.kind))) {
         deps.record({
           type: "alert",
           at: now.toISOString(),

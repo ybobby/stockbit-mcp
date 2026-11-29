@@ -47,6 +47,7 @@ const ALL_KINDS: SignalKind[] = [
   "uma-flag",
   "floor-locked",
   "whale",
+  "absorption",
 ];
 
 /**
