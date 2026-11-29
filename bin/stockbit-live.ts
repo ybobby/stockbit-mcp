@@ -474,7 +474,7 @@ async function watch(): Promise<void> {
       stopped: () => stopping,
       isAuthError: (err) => err instanceof StockbitError && err.kind === "auth",
     },
-    { intervalMs: interval.ms, sendAnomalies: flag("send-anomalies"), sendCalibrating: flag("send-absorption") },
+    { intervalMs: interval.ms, sendAnomalies: flag("send-anomalies"), sendCalibrating: !flag("log-only-absorption") },
   );
 
   emit({ ok: summary.ended !== "auth", type: "summary", ...summary });

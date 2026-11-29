@@ -35,8 +35,9 @@ export type SignalKind =
   | "absorption";
 
 /**
- * Kinds still being calibrated: detected and logged, sent to the group only on request
- * (`--send-absorption`). Not anomalies: they do not trigger the whale confirmation.
+ * Kinds still being calibrated: sent to the group marked "Uji coba" with a note that the thresholds
+ * are not final, and logged; `--log-only-absorption` keeps them out of the group. Not anomalies:
+ * they do not trigger the whale confirmation.
  */
 export const CALIBRATING_KINDS: ReadonlySet<SignalKind> = new Set<SignalKind>(["absorption"]);
 

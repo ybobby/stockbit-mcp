@@ -163,7 +163,7 @@ Rata-rata nilai harian dibaca sekali per saham per hari (2 request) dan disimpan
 sapuan, slot aktif, dan `sweepGap` kalau sapuan pasar kehabisan halaman). Ambang ada di
 `WHALE_DEFAULTS` (`src/live/prints.ts`) dan batas request di `CONFIRM_LIMITS` (`src/live/confirm.ts`).
 
-### Antrean terserap transaksi kecil (🧽, masih kalibrasi)
+### Antrean terserap transaksi kecil (🧽, uji coba)
 
 Whale melihat sisi agresor. Penjual besar yang memasang limit sell di beberapa harga lalu membiarkan
 banyak pembeli kecil memakannya tidak pernah terlihat sebagai whale: setiap transaksinya kecil dan
@@ -184,8 +184,10 @@ memberi tanda kalau semua ini terpenuhi:
 Pesannya menyebut nilai yang termakan, jumlah dan median transaksi, isi ulang antrean, serta antrean
 awal beserta jumlah order-nya. Pelaku di balik antrean tetap tidak terlihat.
 
-Sejak 29 Nov sinyal ini **hanya dicatat di log** (`kind: "absorption"`, `delivered: "log-only"`)
-sambil dikalibrasi. `--send-absorption` mengirimnya ke grup. Ambang ada di `ABSORPTION_DEFAULTS`
+Selama masa kalibrasi sinyal ini **dikirim ke grup dengan tanda uji coba**: judulnya diawali
+"Uji coba ·" dan ada baris miring "🧪 Sinyal uji coba: ambangnya belum final dan masih dikalibrasi."
+Setiap kirimannya juga tercatat di log (`kind: "absorption"`). `--log-only-absorption` membuatnya
+hanya dicatat di log. Ambang ada di `ABSORPTION_DEFAULTS`
 (`src/live/absorption.ts`), batas request di `CONFIRM_LIMITS`.
 
 ### Dari mana angkanya
@@ -225,7 +227,7 @@ lebih dari 7 menit tidak dibandingkan; bacaan baru menjadi titik awal lagi.
   terbaca datar.
 - `--no-alfey-labels`: matikan label AlfeySaham untuk run ini (lihat di bawah).
 - `--send-anomalies`: kirim juga anomali ke grup (default: hanya dicatat di log).
-- `--send-absorption`: kirim juga sinyal antrean terserap 🧽 ke grup (default: hanya dicatat di log).
+- `--log-only-absorption`: sinyal antrean terserap 🧽 hanya dicatat di log (default: dikirim dengan tanda uji coba).
 
 ### Label posisi aktif dan kandidat AlfeySaham
 

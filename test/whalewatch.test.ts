@@ -356,13 +356,16 @@ test("by default anomalies are logged, not sent; a whale is still sent", async (
   assert.deepEqual(logged, [["value-surge", "log-only"], ["whale", "sent"]]);
 });
 
-test("absorption is logged while it is calibrated, and sent only with sendCalibrating", async () => {
+test("absorption is sent marked as a trial and logged; sendCalibrating false keeps it to the log", async () => {
   const absorbed: Signal = { ...surge, kind: "absorption", id: { headline: "TEST: antrean jual besar terserap transaksi kecil", detail: [] } };
+  const loud = harness([pass({ engine: { emitted: [absorbed], suppressed: [], marketWide: null } })]);
+  await runWhaleWatch(loud.deps, { intervalMs: 60_000 });
+  assert.equal(loud.sent.length, 1);
+  assert.match(loud.sent[0], /^<b>🧽 Uji coba · TEST: antrean jual besar terserap transaksi kecil<\/b>/);
+  assert.match(loud.sent[0], /<i>🧪 Sinyal uji coba: ambangnya belum final dan masih dikalibrasi\.<\/i>/);
+  assert.equal(loud.events.find((e) => e.type === "alert")?.delivered, "sent", "logged as well");
   const quiet = harness([pass({ engine: { emitted: [absorbed], suppressed: [], marketWide: null } })]);
-  await runWhaleWatch(quiet.deps, { intervalMs: 60_000, sendAnomalies: true });
+  await runWhaleWatch(quiet.deps, { intervalMs: 60_000, sendCalibrating: false });
   assert.equal(quiet.sent.length, 0);
   assert.equal(quiet.events.find((e) => e.type === "alert")?.delivered, "log-only");
-  const loud = harness([pass({ engine: { emitted: [absorbed], suppressed: [], marketWide: null } })]);
-  await runWhaleWatch(loud.deps, { intervalMs: 60_000, sendCalibrating: true });
-  assert.match(loud.sent[0], /^<b>🧽 TEST: antrean jual besar terserap transaksi kecil<\/b>/);
 });
