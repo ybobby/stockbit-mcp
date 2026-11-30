@@ -190,6 +190,27 @@ Setiap kirimannya juga tercatat di log (`kind: "absorption"`). `--log-only-absor
 hanya dicatat di log. Ambang ada di `ABSORPTION_DEFAULTS`
 (`src/live/absorption.ts`), batas request di `CONFIRM_LIMITS`.
 
+### Rekap harian saat bursa tutup (🧾)
+
+Begitu jendela whale watch tutup pukul 16.00, grup menerima satu pesan rekap hari itu:
+
+- jumlah alert whale, jumlah saham, dan jumlah pesan lanjutan;
+- berapa saham yang HAKA dominan, HAKI dominan, dan dua arah (sisi dominan minimal 70% nilai);
+- 10 saham dengan nilai whale terbesar, masing-masing dengan sisi agresor, jumlah alert dan lanjutan,
+  serta label AlfeySaham kalau ada; sisanya diringkas jadi "...dan N saham lain";
+- jumlah sinyal antrean terserap 🧽 (uji coba) dan 10 saham yang paling sering memunculkannya;
+- catatan kalau hari itu whale watch sempat gagal membaca data pasar.
+
+Rekap dibangun dari log, bukan dari ingatan proses, jadi watcher yang di-restart siang hari tetap
+merekap satu hari penuh. Watcher yang baru dinyalakan setelah 16.00 tidak mengirim rekap. Hari tanpa
+whale tetap dapat pesan singkat "Tidak ada whale yang terdeteksi hari ini", supaya grup yang sepi
+tidak terbaca sebagai watcher yang mati.
+
+Nilai per saham adalah jumlah nilai yang dihitung setiap alert whale dan pesan lanjutannya
+(`facts` di log, ada sejak 30 Nov 2026). Dua temuan bisa membaca potongan tape yang tumpang tindih,
+jadi angkanya disebut perkiraan di pesan. Alert dari log sebelum 30 Nov tetap dihitung, dengan
+keterangan "nilai tidak tercatat". `--no-recap` mematikan rekap. Kode di `src/live/recap.ts`.
+
 ### Dari mana angkanya
 
 Sejak 26 Nov 2026, semua detektor menghitung dari **order book** masing-masing saham. Order book
@@ -228,6 +249,7 @@ lebih dari 7 menit tidak dibandingkan; bacaan baru menjadi titik awal lagi.
 - `--no-alfey-labels`: matikan label AlfeySaham untuk run ini (lihat di bawah).
 - `--send-anomalies`: kirim juga anomali ke grup (default: hanya dicatat di log).
 - `--log-only-absorption`: sinyal antrean terserap 🧽 hanya dicatat di log (default: dikirim dengan tanda uji coba).
+- `--no-recap`: jangan kirim rekap harian saat bursa tutup.
 
 ### Label posisi aktif dan kandidat AlfeySaham
 

@@ -229,6 +229,91 @@ test("outside the polling window nothing is polled, and closing is recorded once
   assert.deepEqual(types, ["session-started", "pass", "pass", "session-closed", "session-started", "pass"]);
 });
 
+test("the recap goes once at the close, from the session's day, and not at all with recap off", async () => {
+  const closeAt = OPEN.getTime() + 2 * 60_000;
+  const window = (d: Date) => d.getTime() < closeAt;
+  const days: string[] = [];
+  // The script runs out after two passes; one more pass slot keeps the loop alive past the close.
+  const h = harness([pass(), pass(), pass()], { inWindow: window });
+  h.deps.recap = (day) => {
+    days.push(day);
+    return "🧾 Rekap whale watch Rabu, 25 Nov 2026\n\nBukan rekomendasi beli atau jual.";
+  };
+  let idle = 0;
+  h.deps.stopped = () => idle >= 3;
+  const sleep = h.deps.sleep;
+  h.deps.sleep = async (ms) => {
+    if (h.deps.now().getTime() >= closeAt) idle++;
+    await sleep(ms);
+  };
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, idleMs: 60_000 });
+  assert.deepEqual(days, ["2026-11-25"], "built once, for the day that closed");
+  assert.equal(h.sent.filter((t) => t.includes("Rekap whale watch")).length, 1);
+  assert.ok(h.events.some((e) => e.type === "recap" && e.day === "2026-11-25" && e.delivered === "sent"));
+
+  const off = harness([pass(), pass(), pass()], { inWindow: window });
+  let built = 0;
+  off.deps.recap = () => {
+    built++;
+    return "x\ny";
+  };
+  let offIdle = 0;
+  off.deps.stopped = () => offIdle >= 3;
+  const offSleep = off.deps.sleep;
+  off.deps.sleep = async (ms) => {
+    if (off.deps.now().getTime() >= closeAt) offIdle++;
+    await offSleep(ms);
+  };
+  await runWhaleWatch(off.deps, { intervalMs: 60_000, recap: false });
+  assert.equal(built, 0);
+});
+
+test("a watcher started after the close sends no recap, and a recap that throws is only logged", async () => {
+  const late = harness([pass()], { inWindow: () => false });
+  let built = 0;
+  late.deps.recap = () => {
+    built++;
+    return "x\ny";
+  };
+  let n = 0;
+  late.deps.stopped = () => n++ >= 2;
+  await runWhaleWatch(late.deps, { intervalMs: 60_000 });
+  assert.equal(built, 0, "no session was watched, so there is nothing to recap");
+
+  const closeAt = OPEN.getTime() + 60_000;
+  const h = harness([pass(), pass()], { inWindow: (d) => d.getTime() < closeAt });
+  h.deps.recap = () => {
+    throw new Error("log unreadable");
+  };
+  let idle = 0;
+  h.deps.stopped = () => idle >= 2;
+  const sleep = h.deps.sleep;
+  h.deps.sleep = async (ms) => {
+    if (h.deps.now().getTime() >= closeAt) idle++;
+    await sleep(ms);
+  };
+  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  assert.ok(h.events.some((e) => e.type === "recap-failed" && e.error === "log unreadable"));
+  assert.equal(h.sent.length, 0);
+});
+
+test("a whale alert and a follow-up log the value they counted, for the recap", async () => {
+  const w: Signal = { ...surge, kind: "whale", symbol: "BUMI", facts: { direction: "buy", buyValue: 9e9, sellValue: 1e9 } };
+  const h = harness([
+    pass({
+      engine: { emitted: [w], suppressed: [], marketWide: null },
+      followUps: [{ symbol: "BUMI", text: "🐋 BUMI lanjutan: beli (HAKA)\n💰 Rp 5 M lagi", facts: { direction: "buy", buyValue: 5e9, sellValue: 0 } }],
+    }),
+  ]);
+  h.deps.labelFor = () => "📌 Posisi Aktif AlfeySaham";
+  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  const alert = h.events.find((e) => e.type === "alert");
+  const fu = h.events.find((e) => e.type === "whale-follow");
+  assert.deepEqual(alert?.facts, { direction: "buy", buyValue: 9e9, sellValue: 1e9 });
+  assert.deepEqual(fu?.facts, { direction: "buy", buyValue: 5e9, sellValue: 0 });
+  assert.equal(fu?.label, "📌 Posisi Aktif AlfeySaham");
+});
+
 test("a new trading day gets a fresh watcher, so yesterday's alert budget does not carry over", async () => {
   // Each sleep jumps a whole day.
   const h = harness([pass(), pass(), pass()], { stepMs: 24 * 3600_000 });

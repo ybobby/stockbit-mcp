@@ -77,6 +77,18 @@ export interface Signal {
    * unaffected.
    */
   id?: { headline: string; detail: string[] };
+  /**
+   * The money a whale finding counted, by aggressor side, for the end-of-day recap. Logged with the
+   * alert so the recap can be rebuilt from the log after a restart. Only whale signals carry it.
+   */
+  facts?: WhaleFacts;
+}
+
+/** What a whale finding (or its follow-up) counted: the aggressor side and the value on each side. */
+export interface WhaleFacts {
+  direction: "buy" | "sell" | "two-way";
+  buyValue: number;
+  sellValue: number;
 }
 
 export interface Thresholds {

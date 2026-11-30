@@ -99,14 +99,16 @@ const PROFILE_ID: Record<string, string> = {
 };
 
 /** "2026-11-24" → "24 Nov 2026". */
-function tanggal(iso: string): string {
+export function tanggal(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return iso;
   const bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][Number(m[2]) - 1];
   return `${Number(m[3])} ${bulan ?? m[2]} ${m[1]}`;
 }
 
-const DISCLAIMER = "Bukan rekomendasi beli atau jual.";
+export const DISCLAIMER = "Bukan rekomendasi beli atau jual.";
+/** The recap's caveat on its sums (recap.ts), italic like the disclaimer. */
+export const RECAP_ESTIMATE_NOTE = "Nilai per saham dijumlah dari alert whale dan pesan lanjutan, jadi angkanya perkiraan.";
 const TRIAL_NOTE = "🧪 Sinyal uji coba: ambangnya belum final dan masih dikalibrasi.";
 
 /** A square of a different colour per level. Telegram cannot colour text, so the colour is a mark. */
@@ -136,7 +138,7 @@ export function telegramHtml(text: string): string {
         // Already inside <b>, so the aggressor gets its mark but no second tag.
         return `<b>${line.replace(/\bHAKA\b/g, "🟢 HAKA").replace(/\bHAKI\b/g, "🔴 HAKI")}</b>`;
       }
-      if (line === DISCLAIMER || line === TRIAL_NOTE) return `<i>${line}</i>`;
+      if (line === DISCLAIMER || line === TRIAL_NOTE || line === RECAP_ESTIMATE_NOTE) return `<i>${line}</i>`;
       // The AlfeySaham label (alfeylist.ts) stands out under the headline.
       if (/^(📌|📋) /u.test(line)) return `<b>${line}</b>`;
       for (const sev of Object.keys(SEVERITY_ID) as Severity[]) {
@@ -260,6 +262,8 @@ export interface WhaleWatchDeps {
   stopped(): boolean;
   /** True when the error means the Stockbit session is gone and polling cannot recover. */
   isAuthError(err: unknown): boolean;
+  /** The end-of-day recap for a WIB date (see recap.ts), or null to send none. May throw. */
+  recap?(day: string): string | null;
   /** The AlfeySaham label for a stock ("Posisi Aktif AlfeySaham", "Kandidat per ..."), or null. */
   labelFor?(symbol: string): string | null;
   /** Bring the label list up to date before a pass. An error string goes to the log, nothing else. */
@@ -290,6 +294,8 @@ export interface WhaleWatchOptions {
    * the owner wants to see them in the internal group while they are tuned. Always logged.
    */
   sendCalibrating?: boolean;
+  /** Send the end-of-day recap when the session closes. On unless set to false. */
+  recap?: boolean;
 }
 
 export interface WhaleWatchSummary {
@@ -348,6 +354,17 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
       if (watcher) {
         deps.record({ type: "session-closed", day, at: now.toISOString() });
         watcher = null;
+        // The day's recap goes once, at the close, built from the log so a restart during the day
+        // loses nothing. A watcher started after the close never had a session and sends none.
+        if (day && deps.recap && opts.recap !== false) {
+          let text: string | null = null;
+          try {
+            text = deps.recap(day);
+          } catch (err) {
+            deps.record({ type: "recap-failed", day, at: now.toISOString(), error: message(err) });
+          }
+          if (text) await send(text, { type: "recap", day, at: now.toISOString() });
+        }
       }
       await deps.sleep(idleMs);
       continue;
@@ -458,6 +475,7 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
           surprise: Number(signal.surprise.toFixed(3)),
           headline: signal.headline,
           detail: signal.detail,
+          ...(signal.facts ? { facts: signal.facts } : {}),
           delivered: "log-only",
         });
         continue;
@@ -473,18 +491,26 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
         surprise: Number(signal.surprise.toFixed(3)),
         headline: signal.headline,
         detail: signal.detail,
+        ...(signal.facts ? { facts: signal.facts } : {}),
         brokerContext: context !== null,
         ...(alfey ? { label: alfey } : {}),
       });
       summary.alertsSent++;
     }
 
-    for (const { symbol, text } of result.followUps ?? []) {
+    for (const { symbol, text, facts } of result.followUps ?? []) {
       const alfey = deps.labelFor?.(symbol) ?? null;
       // The label goes under the follow-up's headline, as it does on a full alert.
       const [head, ...rest] = text.split("\n");
       const body = alfey ? [head, alfey, ...rest].join("\n") : text;
-      await send(body, { type: "whale-follow", at: now.toISOString(), symbol, text: body });
+      await send(body, {
+        type: "whale-follow",
+        at: now.toISOString(),
+        symbol,
+        text: body,
+        ...(facts ? { facts } : {}),
+        ...(alfey ? { label: alfey } : {}),
+      });
       summary.alertsSent++;
     }
 
