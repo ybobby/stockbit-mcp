@@ -8,10 +8,15 @@ process.env.STOCKBIT_STORE_DIR = mkdtempSync(join(tmpdir(), "stockbit-absorb-"))
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judgeAbsorption, absorptionSignal } from "../src/live/absorption.ts";
-import { whaleThreshold, type Print } from "../src/live/prints.ts";
+import { WHALE_DEFAULTS, whaleThreshold, type Print } from "../src/live/prints.ts";
 import type { OrderBook } from "../src/live/orderbook.ts";
 
-const th = whaleThreshold({ adv20: 10_000_000_000, sessionMeanPrint: null }); // Rp400 jt
+// The fixtures are sized for a Rp400 jt threshold; pinned here so a change to the live tiers does not
+// silently resize them.
+const th = whaleThreshold(
+  { adv20: 10_000_000_000, sessionMeanPrint: null },
+  { ...WHALE_DEFAULTS, tiers: [{ minAdv: 0, share: 0.04, floor: 400_000_000 }] },
+); // Rp400 jt
 let seq = 1;
 const p = (price: number, lots: number, side: "buy" | "sell", sec = 0): Print => ({
   tradeNumber: seq++,

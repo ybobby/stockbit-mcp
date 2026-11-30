@@ -135,21 +135,24 @@ Ambangnya **per saham**, karena Rp100 juta di saham kecil bisa sudah besar semen
 BBCA belum. Satu transaksi disebut whale kalau melewati dua ukuran sekaligus:
 
 - minimal **sekian persen dari rata-rata nilai transaksi harian 20 hari terakhir (ADV20)** saham itu,
-  menurut tier di bawah, dengan batas atas Rp25 miliar (tanpa data harian: Rp400 juta);
+  menurut tier di bawah, dengan batas atas Rp37,5 miliar (tanpa data harian: Rp600 juta);
 - minimal **10x rata-rata nilai per transaksi saham itu hari ini**.
 
 | ADV20 | Ambang | Paling kecil |
 | --- | --- | --- |
-| di atas Rp250 M | 0,5% × ADV20 | Rp2,5 M |
-| Rp100 sampai 250 M | 1% × ADV20 | Rp2 M |
-| Rp5 sampai 100 M | 2% × ADV20 | Rp400 juta |
-| di bawah Rp5 M | 10% × ADV20 | Rp200 juta |
+| di atas Rp250 M | 0,75% × ADV20 | Rp3,75 M |
+| Rp100 sampai 250 M | 1,5% × ADV20 | Rp3 M |
+| Rp5 sampai 100 M | 3% × ADV20 | Rp600 juta |
+| di bawah Rp5 M | 15% × ADV20 | Rp300 juta |
 
 Batas paling kecil tiap tier sama dengan puncak tier di bawahnya. Dengan begitu saham yang sedikit
 lebih ramai tidak pernah mendapat ambang yang lebih ringan di batas Rp100 M dan Rp250 M. Di batas
-Rp5 M ambangnya memang turun sedikit (dari sekitar Rp500 juta ke Rp400 juta), sesuai pilihan owner.
+Rp5 M ambangnya memang turun sedikit (dari sekitar Rp750 juta ke Rp600 juta), sesuai pilihan owner.
 Sejak 29 Nov semua share dan batas tier digandakan (owner). Hari penuh pertama, 27 Nov, masih
 mengirim 201 whale di 113 saham; diputar ulang dengan ambang 2x tinggal 65 whale di 49 saham.
+Sejak 30 Nov semuanya dinaikkan lagi 1,5x (owner), termasuk batas atas dan ambang cadangan. Hari itu
+masih ada 93 whale di 63 saham dan 121 sinyal 🧽; diputar ulang dari log dengan 1,5x kira-kira tinggal
+38 whale di 30 saham dan paling banyak 59 sinyal 🧽 (ambang 🧽 mengikuti ambang whale).
 
 Pesan lanjutan tidak dibatasi jumlahnya. Ambang tier di atas sudah menjadi saringannya.
 
@@ -190,9 +193,17 @@ Setiap kirimannya juga tercatat di log (`kind: "absorption"`). `--log-only-absor
 hanya dicatat di log. Ambang ada di `ABSORPTION_DEFAULTS`
 (`src/live/absorption.ts`), batas request di `CONFIRM_LIMITS`.
 
-### Rekap harian saat bursa tutup (🧾)
+### Rekap sesi 1 dan rekap harian (🧾)
 
-Begitu jendela whale watch tutup pukul 16.00, grup menerima satu pesan rekap hari itu:
+Grup menerima dua rekap (owner, 30 Nov 2026):
+
+- **Rekap sesi 1** saat istirahat siang mulai (12.00, Jumat 11.30), merangkum sesi 1. Hanya dikirim
+  oleh watcher yang sempat memantau sebagian sesi 1; watcher yang baru dinyalakan saat istirahat
+  tidak mengirimnya.
+- **Rekap harian** begitu jendela whale watch tutup pukul 16.00, merangkum sepanjang hari, sesi 1
+  ikut terhitung.
+
+Isi keduanya sama:
 
 - jumlah alert whale, jumlah saham, dan jumlah pesan lanjutan;
 - berapa saham yang HAKA dominan, HAKI dominan, dan dua arah (sisi dominan minimal 70% nilai);
@@ -203,13 +214,13 @@ Begitu jendela whale watch tutup pukul 16.00, grup menerima satu pesan rekap har
 
 Rekap dibangun dari log, bukan dari ingatan proses, jadi watcher yang di-restart siang hari tetap
 merekap satu hari penuh. Watcher yang baru dinyalakan setelah 16.00 tidak mengirim rekap. Hari tanpa
-whale tetap dapat pesan singkat "Tidak ada whale yang terdeteksi hari ini", supaya grup yang sepi
+whale tetap dapat pesan singkat "Tidak ada whale yang terdeteksi hari ini" (atau "di sesi 1"), supaya grup yang sepi
 tidak terbaca sebagai watcher yang mati.
 
 Nilai per saham adalah jumlah nilai yang dihitung setiap alert whale dan pesan lanjutannya
 (`facts` di log, ada sejak 30 Nov 2026). Dua temuan bisa membaca potongan tape yang tumpang tindih,
 jadi angkanya disebut perkiraan di pesan. Alert dari log sebelum 30 Nov tetap dihitung, dengan
-keterangan "nilai tidak tercatat". `--no-recap` mematikan rekap. Kode di `src/live/recap.ts`.
+keterangan "nilai tidak tercatat". `--no-recap` mematikan kedua rekap. Kode di `src/live/recap.ts`.
 
 ### Dari mana angkanya
 
@@ -249,7 +260,7 @@ lebih dari 7 menit tidak dibandingkan; bacaan baru menjadi titik awal lagi.
 - `--no-alfey-labels`: matikan label AlfeySaham untuk run ini (lihat di bawah).
 - `--send-anomalies`: kirim juga anomali ke grup (default: hanya dicatat di log).
 - `--log-only-absorption`: sinyal antrean terserap 🧽 hanya dicatat di log (default: dikirim dengan tanda uji coba).
-- `--no-recap`: jangan kirim rekap harian saat bursa tutup.
+- `--no-recap`: jangan kirim rekap sesi 1 maupun rekap harian.
 
 ### Label posisi aktif dan kandidat AlfeySaham
 

@@ -150,15 +150,15 @@ test("prints keep the regular board and a known aggressor, and read separators a
 test("the threshold scales with each stock's own liquidity, by tier", () => {
   // Rp1 M in BBCA is not a whale; Rp100 jt in a thin small-cap can be.
   const cases: [number, number][] = [
-    [1_000_000_000_000, 5_000_000_000], // > Rp250 M: 0.5%
-    [300_000_000_000, 2_500_000_000], // > Rp250 M, under the tier floor
-    [400_000_000_000, 2_500_000_000],
-    [200_000_000_000, 2_000_000_000], // Rp100-250 M: 1%, at the floor
-    [120_000_000_000, 2_000_000_000], // Rp100-250 M, floored at Rp2 M
-    [60_000_000_000, 1_200_000_000], // Rp5-100 M: 2%
-    [10_000_000_000, 400_000_000], // Rp5-100 M, floored at Rp400 jt
-    [4_000_000_000, 400_000_000], // < Rp5 M: 10%
-    [1_000_000_000, 200_000_000], // < Rp5 M, floored at Rp200 jt
+    [1_000_000_000_000, 7_500_000_000], // > Rp250 M: 0.75%
+    [300_000_000_000, 3_750_000_000], // > Rp250 M, under the tier floor
+    [400_000_000_000, 3_750_000_000],
+    [200_000_000_000, 3_000_000_000], // Rp100-250 M: 1.5%, at the floor
+    [120_000_000_000, 3_000_000_000], // Rp100-250 M, floored at Rp3 M
+    [60_000_000_000, 1_800_000_000], // Rp5-100 M: 3%
+    [10_000_000_000, 600_000_000], // Rp5-100 M, floored at Rp600 jt
+    [4_000_000_000, 600_000_000], // < Rp5 M: 15%
+    [1_000_000_000, 300_000_000], // < Rp5 M, floored at Rp300 jt
   ];
   for (const [adv20, want] of cases) {
     const th = whaleThreshold({ adv20, sessionMeanPrint: null });
@@ -180,8 +180,8 @@ test("a slightly more liquid stock never gets a lower threshold at the Rp100 M a
 });
 
 test("an unusually busy day raises the bar through today's own average print", () => {
-  const th = whaleThreshold({ adv20: 10_000_000_000, sessionMeanPrint: 50_000_000 });
-  assert.equal(th.value, 500_000_000);
+  const th = whaleThreshold({ adv20: 10_000_000_000, sessionMeanPrint: 70_000_000 });
+  assert.equal(th.value, 700_000_000);
   assert.equal(th.basis, "session");
 });
 
@@ -196,7 +196,7 @@ test("the tape is asked only for prints worth a tenth of the threshold", () => {
   assert.equal(minimumLotFor(50_000_000, 100), 500);
 });
 
-/** The tiers before 2026-11-29's doubling. The judging and stage fixtures below are sized for them. */
+/** The tiers before 2026-11-29's doubling (and 2026-11-30's 1.5x). The judging and stage fixtures below are sized for them. */
 const T: typeof WHALE_DEFAULTS = {
   ...WHALE_DEFAULTS,
   tiers: [

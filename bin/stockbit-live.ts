@@ -473,7 +473,8 @@ async function watch(): Promise<void> {
         emit(line);
       },
       // The close's recap, from the log, so a restart during the day loses nothing (recap.ts).
-      recap: (day) => dailyRecapText(readDayEvents(whaleLogPath(), day, dryRun), day),
+      recap: (day, part) => dailyRecapText(readDayEvents(whaleLogPath(), day, dryRun), day, part),
+      isBreak: (now) => !flag("always") && sessionClock(now).phase === "break",
       stopped: () => stopping,
       isAuthError: (err) => err instanceof StockbitError && err.kind === "auth",
     },
