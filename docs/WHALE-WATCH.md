@@ -184,8 +184,25 @@ memberi tanda kalau semua ini terpenuhi:
 - di salah satu level itu ada antrean awal minimal setengah ambang, atau antrean terisi lagi selama
   dimakan sebesar itu.
 
-Pesannya menyebut nilai yang termakan, jumlah dan median transaksi, isi ulang antrean, serta antrean
-awal beserta jumlah order-nya. Pelaku di balik antrean tetap tidak terlihat.
+Pesannya menyebut nilai yang termakan, jumlah dan median transaksi, isi ulang antrean, dan sejak
+30 Nov 2026 (owner):
+
+- 👥 **ukuran transaksi sisi penghantam**: berapa persen transaksi berukuran ritel (di bawah Rp50 jt)
+  dan porsi nilainya, serta porsi nilai 10 transaksi terbesar;
+- 🏷️ lima transaksi terbesar;
+- ✂️ **potongan seragam** kalau ada minimal 5 transaksi berturut-turut dengan lot yang sama (minimal
+  10 lot), indikasi satu order besar yang dipecah;
+- 🧱 **jumlah order antrean** di setiap level sekarang dan rata-rata lot per order, dibanding bacaan
+  awal ("awal tidak terbaca" kalau harga baru masuk ke level itu);
+- 🧭 **verdict** berbasis aturan dari level dengan nilai terbesar: *penyerapan beli* / *tembok jual
+  aktif* (antrean masih ada dan terisi lagi), *antrean menahan tapi tidak diisi lagi* / *tembok jual
+  menipis* (masih ada, tidak diisi), atau *jebol* (antrean habis), ditambah satu kalimat tentang
+  ukuran transaksi penghantam.
+
+Yang tetap tidak bisa: jumlah akun dan broker per transaksi. Kode broker di running trade ditutup BEI
+sejak Desember 2021, dan satu order agresif yang bertemu banyak antrean tercatat sebagai banyak
+transaksi, jadi "151 transaksi" berarti 151 pencocokan, bukan 151 akun. Jumlah order antrean juga
+batas atas, karena satu akun bisa memasang beberapa order.
 
 Selama masa kalibrasi sinyal ini **dikirim ke grup dengan tanda uji coba**: judulnya diawali
 "Uji coba ·" dan ada baris miring "🧪 Sinyal uji coba: ambangnya belum final dan masih dikalibrasi."

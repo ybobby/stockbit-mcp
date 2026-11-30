@@ -7,7 +7,7 @@ process.env.STOCKBIT_STORE_DIR = mkdtempSync(join(tmpdir(), "stockbit-absorb-"))
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgeAbsorption, absorptionSignal } from "../src/live/absorption.ts";
+import { judgeAbsorption, absorptionSignal, absorptionVerdict, printSizes } from "../src/live/absorption.ts";
 import { WHALE_DEFAULTS, whaleThreshold, type Print } from "../src/live/prints.ts";
 import type { OrderBook } from "../src/live/orderbook.ts";
 
@@ -54,7 +54,10 @@ test("a resting offer wall taken by many small buys is absorption, with the wall
   assert.match(absorptionSignal(f).id!.headline, /KECL: antrean jual besar terserap transaksi kecil/);
   assert.match(text, /💰 Rp 412 jt antrean jual di 412 termakan/);
   assert.match(text, /🧮 Lewat 200 transaksi, median Rp 2 jt, 9\d% beli \(HAKA\)/);
-  assert.match(text, /🧱 Antrean awal: 412 50\.000 lot dari 3 order/);
+  assert.match(text, /🧱 Antrean 412: 2 order, rata-rata 17\.500 lot per order \(awal 50\.000 lot dari 3 order\)/);
+  assert.match(text, /👥 100% transaksi berukuran ritel \(di bawah Rp 50 jt\), nilainya 100%; 10 transaksi terbesar membawa 5% nilai/);
+  assert.match(text, /✂️ Potongan seragam: 200 transaksi 50 lot berturut-turut/);
+  assert.match(text, /🧭 Tembok jual menipis\. Antrean jual di 412 masih ada \(sisa 35\.000 lot\)/);
   assert.doesNotMatch(text, /bandar|broker|pelaku/i, "the pattern only, never who");
 });
 
@@ -90,4 +93,41 @@ test("the mirror: a resting bid wall absorbing many small sells", () => {
   const f = judgeAbsorption(smallSells, bidBefore, bidAfter, th)!;
   assert.equal(f.restingSide, "bid");
   assert.match(absorptionSignal(f).id!.headline, /antrean beli besar menyerap transaksi kecil/);
+});
+
+/* ------------------------------- the verdict ------------------------------- */
+
+/** Mixed small sells, varied lots so no slice is seen: the crowd case. */
+const crowdSells = Array.from({ length: 320 }, (_, i) => p(410, 20 + (i % 7) * 5, "sell", i % 180));
+
+test("a bid level the first read could not see, topped up while eaten: absorption by the bid, before unknown", () => {
+  // The price moved down into 410, so the first read had no 410 bid at all.
+  const f = judgeAbsorption(crowdSells, book([], [[412, 100_000, 4]]), book([], [[410, 3_000_000, 900]]), th)!;
+  assert.equal(f.levels[0].seenBefore, false);
+  const v = absorptionVerdict(f);
+  assert.equal(v.kind, "held-refilled");
+  assert.match(v.text, /^Penyerapan beli\. .*antrean beli di 410 justru terisi lagi/);
+  assert.match(v.text, /Sisi penjual didominasi transaksi ukuran ritel\.$/);
+  const text = absorptionSignal(f).id!.detail.join("\n");
+  assert.match(text, /🧱 Antrean 410: 900 order, rata-rata 33 lot per order \(awal tidak terbaca\)/);
+  assert.doesNotMatch(text, /✂️/, "varied lots are not a slice");
+  assert.doesNotMatch(text, /bandar|broker|pelaku/i);
+});
+
+test("a level eaten to nothing is called broken", () => {
+  const f = judgeAbsorption(buys, before, book([[414, 1_000_000, 40]]), th)!;
+  const v = absorptionVerdict(f);
+  assert.equal(v.kind, "broken");
+  assert.match(v.text, /^Tembok jual jebol\. Antrean jual di 412 habis dibeli/);
+  assert.match(absorptionSignal(f).id!.detail.join("\n"), /🧱 Antrean 412: habis \(awal 50\.000 lot dari 3 order\)/);
+});
+
+test("value from a few larger prints is named, and a run of 1-lot prints is not a slice", () => {
+  const big = Array.from({ length: 10 }, (_, i) => p(410, 400 + i * 11, "sell", i));
+  const ones = Array.from({ length: 40 }, (_, i) => p(410, 1, "sell", 20 + i));
+  const z = printSizes([...big, ...ones]);
+  assert.equal(z.uniform, null, "forty 1-lot prints in a row");
+  assert.ok(z.top10Share > 0.9);
+  assert.equal(z.top5.length, 5);
+  assert.equal(z.top5[0], 410 * 499 * 100);
 });
