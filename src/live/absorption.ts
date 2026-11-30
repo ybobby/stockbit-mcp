@@ -35,6 +35,12 @@ export interface AbsorptionThresholds {
   minPrints: number;
   /** A resting level counts as a wall when its value is at least this share of the whale threshold. */
   wallShare: number;
+  /** A print under this many rupiah is retail-sized, for the size breakdown (owner, 2026-11-30). */
+  retailPrint: number;
+  /** Consecutive aggressor prints of the same lot size, at least this many, read as one order sliced. */
+  uniformRun: number;
+  /** ...counting only prints of at least this many lots, so a run of 1-lot prints is not a slice. */
+  uniformMinLots: number;
 }
 
 /** Starting points, 2026-11-29. Log-only until calibrated against what the group would have seen. */
@@ -46,6 +52,9 @@ export const ABSORPTION_DEFAULTS: AbsorptionThresholds = {
   smallPrintShare: 0.05,
   minPrints: 30,
   wallShare: 0.5,
+  retailPrint: 50_000_000,
+  uniformRun: 5,
+  uniformMinLots: 10,
 };
 
 export interface AbsorbedLevel {
@@ -57,6 +66,13 @@ export interface AbsorbedLevel {
   after: number;
   /** Orders resting at the first read. */
   ordersBefore: number;
+  /** Orders resting at the second read. */
+  ordersAfter: number;
+  /**
+   * Whether the price was on that side of the first read at all. False means the first read could
+   * not see this level (the price moved into it), so `before` is unknown rather than zero.
+   */
+  seenBefore: boolean;
   /**
    * Shares that must have been ADDED at this price during the window: taken + after - before.
    * Positive means the level was topped up while it was being eaten.
@@ -83,6 +99,49 @@ export interface AbsorptionFinding {
   surprise: number;
   /** The tape had more prints than were read, so the figures are a floor. */
   partial: boolean;
+  /** How the aggressor side's prints were sized: the closest the tape comes to "how many and who". */
+  sizes: PrintSizes;
+}
+
+/**
+ * The aggressor prints by size. The running trade carries no account or broker (closed by exchange
+ * rule since December 2021), and one aggressive order that meets many resting orders prints many
+ * times, so "151 prints" is 151 matches, not 151 people. What the sizes CAN show is whether the
+ * value came from a crowd of small prints, from a few larger ones, or from one order sliced into
+ * equal pieces.
+ */
+export interface PrintSizes {
+  /** The five largest, rupiah, largest first. */
+  top5: number[];
+  /** Share of the side's value carried by its ten largest prints, 0..1. */
+  top10Share: number;
+  /** Prints under `retailPrint`, and their share of the side's value. */
+  retailCount: number;
+  retailValueShare: number;
+  /** The longest run of consecutive same-lot prints, when it reaches `uniformRun`. */
+  uniform: { lots: number; prints: number } | null;
+}
+
+/** The size breakdown of one side's prints. */
+export function printSizes(prints: Print[], t: AbsorptionThresholds = ABSORPTION_DEFAULTS): PrintSizes {
+  const total = prints.reduce((a, p) => a + p.value, 0) || 1;
+  const values = prints.map((p) => p.value).sort((a, b) => b - a);
+  const retail = prints.filter((p) => p.value < t.retailPrint);
+  let uniform: PrintSizes["uniform"] = null;
+  const ordered = [...prints].sort((a, b) => a.tradeNumber - b.tradeNumber);
+  let run = 0;
+  for (let i = 0; i < ordered.length; i++) {
+    const lots = ordered[i].lots;
+    run = i > 0 && ordered[i - 1].lots === lots ? run + 1 : 1;
+    if (lots >= t.uniformMinLots && run >= t.uniformRun && (!uniform || run > uniform.prints)) uniform = { lots, prints: run };
+  }
+  return {
+    top5: values.slice(0, 5),
+    top10Share: values.slice(0, 10).reduce((a, v) => a + v, 0) / total,
+    retailCount: retail.length,
+    retailValueShare: retail.reduce((a, p) => a + p.value, 0) / total,
+    uniform,
+  };
 }
 
 const median = (xs: number[]): number => {
@@ -138,7 +197,16 @@ export function judgeAbsorption(
       .map(([price, v]) => {
         const before = then.get(price)?.shares ?? 0;
         const after = now.get(price)?.shares ?? 0;
-        return { price, takenShares: v.shares, before, after, ordersBefore: then.get(price)?.orders ?? 0, refill: v.shares + after - before };
+        return {
+          price,
+          takenShares: v.shares,
+          before,
+          after,
+          ordersBefore: then.get(price)?.orders ?? 0,
+          ordersAfter: now.get(price)?.orders ?? 0,
+          seenBefore: then.has(price),
+          refill: v.shares + after - before,
+        };
       })
       .sort((a, b) => a.price - b.price);
 
@@ -164,6 +232,7 @@ export function judgeAbsorption(
       threshold,
       surprise,
       partial,
+      sizes: printSizes(mine, t),
     };
     if (!best || finding.absorbedValue > best.absorbedValue) best = finding;
   }
@@ -174,6 +243,54 @@ const lotsId = (shares: number): string => numId(Math.round(shares / 100));
 
 function severityOf(surprise: number): Severity {
   return surprise >= 4 ? "critical" : surprise >= 2 ? "alert" : "watch";
+}
+
+export type AbsorptionVerdict = "held-refilled" | "held" | "broken";
+
+/** The level that carried the most value: the one the verdict is about. */
+function mainLevel(f: AbsorptionFinding): AbsorbedLevel {
+  return f.levels.reduce((a, b) => (b.takenShares * b.price > a.takenShares * a.price ? b : a));
+}
+
+/**
+ * What the pattern most likely means, in plain words, from rules rather than judgement:
+ *
+ * - the main level is still there and was topped up while eaten: someone keeps resting size there;
+ * - still there, not topped up: it held so far, and what is left is the cushion;
+ * - gone: the level was taken out.
+ *
+ * Then one clause on the aggressor side's sizes. It says what the pattern is usually read as and
+ * what would end that reading; it names no participant and makes no forecast.
+ */
+export function absorptionVerdict(f: AbsorptionFinding, t: AbsorptionThresholds = ABSORPTION_DEFAULTS): { kind: AbsorptionVerdict; text: string } {
+  const sells = f.restingSide === "offer";
+  const lvl = mainLevel(f);
+  const at = numId(lvl.price);
+  const topped = lvl.refill * lvl.price >= f.threshold.value * t.wallShare;
+  let kind: AbsorptionVerdict;
+  let text: string;
+  if (lvl.after <= 0) {
+    kind = "broken";
+    text = sells
+      ? `Tembok jual jebol. Antrean jual di ${at} habis dibeli, jadi penghalang di harga itu sudah hilang.`
+      : `Antrean beli jebol. Antrean beli di ${at} habis dimakan, jadi penahan di harga itu sudah hilang.`;
+  } else if (topped) {
+    kind = "held-refilled";
+    text = sells
+      ? `Tembok jual aktif. Antrean jual di ${at} terus terisi lagi (+${lotsId(lvl.refill)} lot) meski dibeli banyak transaksi kecil. Biasa dibaca sebagai ada yang melepas barang di ${at}; harga cenderung tertahan selama tembok ini ada.`
+      : `Penyerapan beli. Tekanan jual lewat banyak transaksi kecil diserap, antrean beli di ${at} justru terisi lagi (+${lotsId(lvl.refill)} lot). Biasa dibaca sebagai penahan harga; berlaku selama ${at} bertahan.`;
+  } else {
+    kind = "held";
+    text = sells
+      ? `Tembok jual menipis. Antrean jual di ${at} masih ada (sisa ${lotsId(lvl.after)} lot) tapi tidak diisi lagi; kalau habis, harga bisa naik melewati ${at}.`
+      : `Antrean beli menahan, tapi tidak diisi lagi. Sisa ${lotsId(lvl.after)} lot di ${at}; kalau habis, harga rawan turun di bawah ${at}.`;
+  }
+  const z = f.sizes;
+  const hitter = sells ? "pembeli" : "penjual";
+  if (z.uniform) text += ` Di sisi ${hitter} ada potongan seragam, indikasi satu order besar yang dipecah.`;
+  else if (z.retailValueShare >= 0.8) text += ` Sisi ${hitter} didominasi transaksi ukuran ritel.`;
+  else if (z.top10Share >= 0.5) text += ` Sebagian besar nilai di sisi ${hitter} datang dari segelintir transaksi yang lebih besar.`;
+  return { kind, text };
 }
 
 /** The finding as a Signal, in the phone layout the whale messages use. */
@@ -190,16 +307,27 @@ export function absorptionSignal(f: AbsorptionFinding): Signal {
     `💰 ${rupiahId(f.absorbedValue)} antrean ${sells ? "jual" : "beli"} ${range} termakan (${f.fromTime} sampai ${f.toTime})`,
     `🧮 Lewat ${numId(f.prints)}${f.partial ? "+" : ""} transaksi, median ${rupiahId(f.medianPrint)}, ${numId(f.dominance * 100, 0)}% ${sells ? "beli (HAKA)" : "jual (HAKI)"}`,
   ];
+  const z = f.sizes;
+  detailId.push(
+    `👥 ${numId((z.retailCount / Math.max(1, f.prints)) * 100)}% transaksi berukuran ritel (di bawah ${rupiahId(ABSORPTION_DEFAULTS.retailPrint)}), nilainya ${numId(z.retailValueShare * 100)}%; 10 transaksi terbesar membawa ${numId(z.top10Share * 100)}% nilai`,
+  );
+  detailId.push(`🏷️ Terbesar: ${z.top5.map(rupiahId).join(" · ")}`);
+  if (z.uniform) detailId.push(`✂️ Potongan seragam: ${numId(z.uniform.prints)} transaksi ${numId(z.uniform.lots)} lot berturut-turut`);
   const refilled = f.levels.filter((l) => l.refill * l.price >= f.threshold.value * ABSORPTION_DEFAULTS.wallShare);
   if (refilled.length) {
     detailId.push(`🔁 Antrean terisi lagi saat dimakan: ${refilled.map((l) => `${numId(l.price)} (+${lotsId(l.refill)} lot)`).join(", ")}`);
   }
-  const walls = f.levels.filter((l) => l.before > 0);
-  if (walls.length) {
-    detailId.push(`🧱 Antrean awal: ${walls.map((l) => `${numId(l.price)} ${lotsId(l.before)} lot dari ${numId(l.ordersBefore)} order`).join(", ")}`);
+  // The order count is the closest the book comes to "how many accounts": one account can rest
+  // several orders, so it is a ceiling on the crowd, not a head count.
+  for (const l of f.levels) {
+    if (l.ordersAfter <= 0 && l.before <= 0) continue;
+    const now = l.ordersAfter > 0 ? `${numId(l.ordersAfter)} order, rata-rata ${lotsId(l.after / l.ordersAfter)} lot per order` : "habis";
+    const then = !l.seenBefore ? "awal tidak terbaca" : `awal ${lotsId(l.before)} lot dari ${numId(l.ordersBefore)} order`;
+    detailId.push(`🧱 Antrean ${numId(l.price)}: ${now} (${then})`);
   }
-  detailId.push(`🎯 Ambang whale saham ini ${rupiahId(f.threshold.value)}; transaksi terbesar ${rupiahId(f.largestPrint)}`);
-  detailId.push("🔎 Pola dari order book dan running trade. Pihak di balik antrean tidak terlihat.");
+  detailId.push(`🎯 Ambang whale saham ini ${rupiahId(f.threshold.value)}`);
+  detailId.push(`🧭 ${absorptionVerdict(f).text}`);
+  detailId.push("🔎 Pola dari order book dan running trade. Pihak di balik antrean dan jumlah akunnya tidak terlihat.");
 
   const price = f.levels[0]?.price ?? 0;
   return {
