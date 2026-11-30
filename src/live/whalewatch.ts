@@ -262,8 +262,13 @@ export interface WhaleWatchDeps {
   stopped(): boolean;
   /** True when the error means the Stockbit session is gone and polling cannot recover. */
   isAuthError(err: unknown): boolean;
-  /** The end-of-day recap for a WIB date (see recap.ts), or null to send none. May throw. */
-  recap?(day: string): string | null;
+  /**
+   * The recap for a WIB date (see recap.ts): `session-1` at the midday break, `day` at the close.
+   * Null sends none. May throw.
+   */
+  recap?(day: string, part: RecapPart): string | null;
+  /** Whether this moment is the midday break, when the session-1 recap goes. Absent means never. */
+  isBreak?(now: Date): boolean;
   /** The AlfeySaham label for a stock ("Posisi Aktif AlfeySaham", "Kandidat per ..."), or null. */
   labelFor?(symbol: string): string | null;
   /** Bring the label list up to date before a pass. An error string goes to the log, nothing else. */
@@ -294,9 +299,11 @@ export interface WhaleWatchOptions {
    * the owner wants to see them in the internal group while they are tuned. Always logged.
    */
   sendCalibrating?: boolean;
-  /** Send the end-of-day recap when the session closes. On unless set to false. */
+  /** Send the recaps (session 1 at the break, the whole day at the close). On unless set to false. */
   recap?: boolean;
 }
+
+export type RecapPart = "session-1" | "day";
 
 export interface WhaleWatchSummary {
   passes: number;
@@ -323,11 +330,26 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
   let failures = 0;
   let announcedOutage = false;
   const contextCache = new Map<string, string[] | null>();
+  // The session-1 recap goes once per day, and only from a run that watched some of session 1:
+  // a watcher started during the break has nothing of its own to sum up at that moment.
+  let watchedBeforeBreak = false;
+  let middaySentFor: string | null = null;
 
   const send = async (text: string, event: Record<string, unknown>): Promise<void> => {
     const error = await deps.send(telegramHtml(text));
     if (error) summary.sendFailures++;
     deps.record({ ...event, delivered: error ? "failed" : "sent", ...(error ? { deliveryError: error } : {}) });
+  };
+
+  const sendRecap = async (forDay: string, part: RecapPart, now: Date): Promise<void> => {
+    if (!deps.recap || opts.recap === false) return;
+    let text: string | null = null;
+    try {
+      text = deps.recap(forDay, part);
+    } catch (err) {
+      deps.record({ type: "recap-failed", day: forDay, part, at: now.toISOString(), error: message(err) });
+    }
+    if (text) await send(text, { type: "recap", day: forDay, part, at: now.toISOString() });
   };
 
   const contextFor = async (symbol: string): Promise<string[] | null> => {
@@ -356,15 +378,7 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
         watcher = null;
         // The day's recap goes once, at the close, built from the log so a restart during the day
         // loses nothing. A watcher started after the close never had a session and sends none.
-        if (day && deps.recap && opts.recap !== false) {
-          let text: string | null = null;
-          try {
-            text = deps.recap(day);
-          } catch (err) {
-            deps.record({ type: "recap-failed", day, at: now.toISOString(), error: message(err) });
-          }
-          if (text) await send(text, { type: "recap", day, at: now.toISOString() });
-        }
+        if (day) await sendRecap(day, "day", now);
       }
       await deps.sleep(idleMs);
       continue;
@@ -377,7 +391,17 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
       watcher = deps.newWatcher();
       day = today;
       contextCache.clear();
+      watchedBeforeBreak = false;
       deps.record({ type: "session-started", day, at: now.toISOString() });
+    }
+
+    if (deps.isBreak?.(now)) {
+      if (watchedBeforeBreak && middaySentFor !== today) {
+        middaySentFor = today;
+        await sendRecap(today, "session-1", now);
+      }
+    } else if (middaySentFor !== today) {
+      watchedBeforeBreak = true;
     }
 
     summary.passes++;

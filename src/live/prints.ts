@@ -133,19 +133,24 @@ export interface AdvTier {
  * Doubled on 2026-11-29 (owner): the first full day, 27 Nov, still sent 201 whales across 113
  * stocks; replayed at 2x, 65 across 49. Shares and floors are both doubled (2% × Rp100 M = Rp2 M,
  * 1% × Rp250 M = Rp2,5 M), so the tier edges stay continuous.
+ *
+ * Raised by half again on 2026-11-30 (owner): that day still sent 93 whales across 63 stocks and
+ * 121 absorption trials. Replayed from the log at 1.5x, about 38 whales across 30 stocks, and at
+ * most 59 absorptions, whose bar is this same threshold. Shares, floors, the fallback and the cap
+ * all move together (3% × Rp100 M = Rp3 M, 1,5% × Rp250 M = Rp3,75 M).
  */
 export const WHALE_TIERS: readonly AdvTier[] = [
-  { minAdv: 250_000_000_000, share: 0.005, floor: 2_500_000_000 },
-  { minAdv: 100_000_000_000, share: 0.01, floor: 2_000_000_000 },
-  { minAdv: 5_000_000_000, share: 0.02, floor: 400_000_000 },
-  { minAdv: 0, share: 0.1, floor: 200_000_000 },
+  { minAdv: 250_000_000_000, share: 0.0075, floor: 3_750_000_000 },
+  { minAdv: 100_000_000_000, share: 0.015, floor: 3_000_000_000 },
+  { minAdv: 5_000_000_000, share: 0.03, floor: 600_000_000 },
+  { minAdv: 0, share: 0.15, floor: 300_000_000 },
 ];
 
 /** Starting points. Calibrate from the log, not from intuition. */
 export const WHALE_DEFAULTS: WhaleThresholds = {
   tiers: WHALE_TIERS,
-  maxValue: 25_000_000_000,
-  fallbackValue: 400_000_000,
+  maxValue: 37_500_000_000,
+  fallbackValue: 600_000_000,
   sessionMultiple: 10,
   sweepSeconds: 30,
   sweepMultiple: 2,

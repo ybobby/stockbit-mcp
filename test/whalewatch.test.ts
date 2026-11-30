@@ -235,9 +235,9 @@ test("the recap goes once at the close, from the session's day, and not at all w
   const days: string[] = [];
   // The script runs out after two passes; one more pass slot keeps the loop alive past the close.
   const h = harness([pass(), pass(), pass()], { inWindow: window });
-  h.deps.recap = (day) => {
-    days.push(day);
-    return "🧾 Rekap whale watch Rabu, 25 Nov 2026\n\nBukan rekomendasi beli atau jual.";
+  h.deps.recap = (day, part) => {
+    days.push(`${day} ${part}`);
+    return "🧾 Rekap harian whale watch · Rabu, 25 Nov 2026\n\nBukan rekomendasi beli atau jual.";
   };
   let idle = 0;
   h.deps.stopped = () => idle >= 3;
@@ -247,8 +247,8 @@ test("the recap goes once at the close, from the session's day, and not at all w
     await sleep(ms);
   };
   await runWhaleWatch(h.deps, { intervalMs: 60_000, idleMs: 60_000 });
-  assert.deepEqual(days, ["2026-11-25"], "built once, for the day that closed");
-  assert.equal(h.sent.filter((t) => t.includes("Rekap whale watch")).length, 1);
+  assert.deepEqual(days, ["2026-11-25 day"], "built once, for the day that closed");
+  assert.equal(h.sent.filter((t) => t.includes("Rekap harian whale watch")).length, 1);
   assert.ok(h.events.some((e) => e.type === "recap" && e.day === "2026-11-25" && e.delivered === "sent"));
 
   const off = harness([pass(), pass(), pass()], { inWindow: window });
@@ -266,6 +266,33 @@ test("the recap goes once at the close, from the session's day, and not at all w
   };
   await runWhaleWatch(off.deps, { intervalMs: 60_000, recap: false });
   assert.equal(built, 0);
+});
+
+test("the session-1 recap goes once at the break, and not from a watcher started during the break", async () => {
+  // Session 1 for two passes, then the break for three, then session 2.
+  const breakAt = OPEN.getTime() + 2 * 60_000;
+  const breakEnd = breakAt + 3 * 60_000;
+  const isBreak = (d: Date) => d.getTime() >= breakAt && d.getTime() < breakEnd;
+  const parts: string[] = [];
+  const h = harness([pass(), pass(), pass(), pass(), pass(), pass(), pass()]);
+  h.deps.isBreak = isBreak;
+  h.deps.recap = (day, part) => {
+    parts.push(`${day} ${part}`);
+    return "🧾 Rekap sesi 1 whale watch · Rabu, 25 Nov 2026\n\nBukan rekomendasi beli atau jual.";
+  };
+  await runWhaleWatch(h.deps, { intervalMs: 60_000 });
+  assert.deepEqual(parts, ["2026-11-25 session-1"]);
+  assert.ok(h.events.some((e) => e.type === "recap" && e.part === "session-1" && e.delivered === "sent"));
+
+  const late = harness([pass(), pass(), pass()], { start: new Date(breakAt) });
+  late.deps.isBreak = isBreak;
+  let built = 0;
+  late.deps.recap = () => {
+    built++;
+    return "x\ny";
+  };
+  await runWhaleWatch(late.deps, { intervalMs: 60_000 });
+  assert.equal(built, 0, "it watched none of session 1");
 });
 
 test("a watcher started after the close sends no recap, and a recap that throws is only logged", async () => {

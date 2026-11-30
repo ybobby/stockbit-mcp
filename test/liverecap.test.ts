@@ -48,7 +48,7 @@ test("whales are ranked by the value their alerts and follow-ups counted, with t
     DAY,
   );
   const lines = text.split("\n");
-  assert.equal(lines[0], "🧾 Rekap whale watch Senin, 30 Nov 2026");
+  assert.equal(lines[0], "🧾 Rekap harian whale watch · Senin, 30 Nov 2026");
   assert.ok(lines.includes("🐋 3 alert whale di 3 saham, 1 pesan lanjutan"));
   assert.ok(lines.includes("⚖️ HAKA dominan di 1 saham, HAKI dominan di 1 saham, dua arah 1 saham"));
   const ranked = lines.filter((l) => /^\d+\. /.test(l));
@@ -84,6 +84,11 @@ test("a quiet day still sends a recap, so silence at the close never reads as a 
   assert.doesNotMatch(text, /perkiraan/, "no sums, no caveat about sums");
 });
 
+test("the session-1 recap says so in its title and on a quiet morning", () => {
+  assert.match(dailyRecapText([whale("BUMI", 1e9, 0)], DAY, "session-1"), /^🧾 Rekap sesi 1 whale watch · Senin, 30 Nov 2026\n/);
+  assert.match(dailyRecapText([], DAY, "session-1"), /Tidak ada whale yang terdeteksi di sesi 1\./);
+});
+
 test("past the top ten the rest are counted in one line", () => {
   const events = Array.from({ length: RECAP_TOP + 3 }, (_, i) => whale(`S${String(i).padStart(2, "0")}`, (i + 1) * 1e9, 0));
   const text = dailyRecapText(events, DAY);
@@ -112,7 +117,7 @@ test("an alert from before values were logged is counted but not given a made-up
 
 test("in Telegram the headline is bold, HAKA and HAKI get their marks, and the caveats are italic", () => {
   const html = telegramHtml(dailyRecapText([whale("BUMI", 9e9, 1e9), whale("TEBE", 0, 2e9)], DAY));
-  assert.match(html, /^<b>🧾 Rekap whale watch Senin, 30 Nov 2026<\/b>/);
+  assert.match(html, /^<b>🧾 Rekap harian whale watch · Senin, 30 Nov 2026<\/b>/);
   assert.match(html, /1\. BUMI: Rp 10,00 M, 🟢 <b>HAKA<\/b> 90%/);
   assert.match(html, /2\. TEBE: Rp 2,00 M, 🔴 <b>HAKI<\/b> 100%/);
   assert.match(html, /<i>Nilai per saham dijumlah/);

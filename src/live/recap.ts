@@ -1,5 +1,6 @@
 /**
- * The end-of-day recap: one message at the close that sums up what whale watch saw that day.
+ * The recaps: one message at the midday break that sums up session 1, and one at the close that sums
+ * up the whole day (owner, 2026-11-30).
  *
  * On 27 Nov the group got 446 messages. Even at the current thresholds a busy day is dozens, and
  * nobody scrolls back through them at four in the afternoon to see which stocks mattered. The recap
@@ -20,7 +21,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { wibTodayIso } from "../core/sessionclock.js";
 import { numId, rupiahId, type WhaleFacts } from "./signals.js";
-import { DISCLAIMER, RECAP_ESTIMATE_NOTE, tanggal } from "./whalewatch.js";
+import { DISCLAIMER, RECAP_ESTIMATE_NOTE, tanggal, type RecapPart } from "./whalewatch.js";
 
 /** Stocks listed by name; the rest are counted in one line. */
 export const RECAP_TOP = 10;
@@ -88,7 +89,7 @@ function sideText(s: StockDay): string {
  * the send). Always a message, even on a quiet day: silence at the close would read as a watcher
  * that stopped.
  */
-export function dailyRecapText(events: Event[], day: string): string {
+export function dailyRecapText(events: Event[], day: string, part: RecapPart = "day"): string {
   const stocks = new Map<string, StockDay>();
   const absorption = new Map<string, number>();
   let outages = 0;
@@ -122,14 +123,16 @@ export function dailyRecapText(events: Event[], day: string): string {
   }
 
   const weekday = HARI[new Date(`${day}T12:00:00Z`).getUTCDay()] ?? "";
-  const lines = [`🧾 Rekap whale watch ${weekday}, ${tanggal(day)}`, ""];
+  // Session 1 is summed at the break; the close sums the whole day, session 1 included.
+  const title = part === "session-1" ? "Rekap sesi 1 whale watch" : "Rekap harian whale watch";
+  const lines = [`🧾 ${title} · ${weekday}, ${tanggal(day)}`, ""];
 
   const list = [...stocks.values()].filter((s) => s.alerts > 0 || s.follows > 0);
   const alerts = list.reduce((n, s) => n + s.alerts, 0);
   const follows = list.reduce((n, s) => n + s.follows, 0);
 
   if (!list.length) {
-    lines.push("🐋 Tidak ada whale yang terdeteksi hari ini.");
+    lines.push(part === "session-1" ? "🐋 Tidak ada whale yang terdeteksi di sesi 1." : "🐋 Tidak ada whale yang terdeteksi hari ini.");
   } else {
     lines.push(`🐋 ${numId(alerts)} alert whale di ${numId(list.length)} saham, ${numId(follows)} pesan lanjutan`);
     let haka = 0;
