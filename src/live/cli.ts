@@ -60,6 +60,7 @@ export const LIVE_COMMANDS: CommandTable = {
       "--wide": "also watch Stockbit's top value/volume/frequency movers lists (cheap, high-lot stocks)",
       "--no-whale": "skip the running-trade confirmation and the market-wide sweep for large prints",
       "--send-anomalies": "also send the anomalies (value surge, book imbalance, walls, band approach, awakening) to Telegram; by default they are logged only and used to trigger whale confirmation",
+      "--no-recap": "do not send the end-of-day recap at the close (by default one message sums up the day's whales, follow-ups and absorption, built from the log)",
       "--log-only-absorption": "log the absorption signal (resting size taken by many small prints) without sending it; by default it is sent, marked as a trial while it is calibrated",
       "--no-alfey-labels": "do not label alerts with AlfeySaham positions/candidates (on when ALFEY_WATCHLIST_URL and ALFEY_WATCHLIST_TOKEN are set)",
       "--pretty": "indented JSON, for reading by eye",

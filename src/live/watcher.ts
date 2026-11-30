@@ -36,11 +36,12 @@ import {
   type Signal,
   type SignalKind,
   type Thresholds,
+  type WhaleFacts,
 } from "./signals.js";
 import { AlertEngine, FATIGUE_DEFAULTS, type EngineResult } from "./alertengine.js";
 import { WhaleConfirmer, type AbsorptionCandidate, type Flagged } from "./confirm.js";
 import { absorptionSignal } from "./absorption.js";
-import { followUpText, whaleSignal } from "./prints.js";
+import { followUpText, whaleFacts, whaleSignal } from "./prints.js";
 import type { WatchSpec } from "./promptspec.js";
 import type { TradeDelta } from "./tape.js";
 
@@ -148,7 +149,7 @@ export interface PassResult {
   /** True on a pass that re-read top-stock and rebuilt the queue. */
   ranked?: boolean;
   /** Follow-up lines for stocks already announced as whales. Sent as they are, outside the engine. */
-  followUps?: { symbol: string; text: string }[];
+  followUps?: { symbol: string; text: string; facts?: WhaleFacts }[];
   /** What the absorption check did this pass, for the log. */
   absorption?: { requests: number; found: number };
   /** What the confirmation stage did this pass, for the log. */
@@ -441,7 +442,7 @@ export class SignalWatcher {
         signals.push(whaleSignal(finding, triggers, "confirm"));
       }
       for (const finding of r.swept) signals.push(whaleSignal(finding, [], "sweep"));
-      if (r.followUps.length) followUps = r.followUps.map((f) => ({ symbol: f.finding.symbol, text: followUpText(f.finding, f.minutes) }));
+      if (r.followUps.length) followUps = r.followUps.map((f) => ({ symbol: f.finding.symbol, text: followUpText(f.finding, f.minutes), facts: whaleFacts(f.finding) }));
       whale = { requests: r.requests, confirmed: r.confirmed.size, swept: r.swept.length, slots: r.slots, sweepGap: r.sweepGap };
     }
 

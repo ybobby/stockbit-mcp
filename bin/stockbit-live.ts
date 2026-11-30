@@ -42,6 +42,7 @@ import { parseInterval, describeInterval, IntervalParseError } from "../src/live
 import { parseScope, resolveScope, describeScope, inScope, ScopeParseError } from "../src/live/scope.js";
 import { MarketWatcher } from "../src/live/poller.js";
 import { SignalWatcher } from "../src/live/watcher.js";
+import { dailyRecapText, readDayEvents } from "../src/live/recap.js";
 import { AlfeyList } from "../src/live/alfeylist.js";
 import { compilePrompt, describeSpec } from "../src/live/promptspec.js";
 import { attribute, parseTape } from "../src/live/attribution.js";
@@ -471,10 +472,17 @@ async function watch(): Promise<void> {
         }
         emit(line);
       },
+      // The close's recap, from the log, so a restart during the day loses nothing (recap.ts).
+      recap: (day) => dailyRecapText(readDayEvents(whaleLogPath(), day, dryRun), day),
       stopped: () => stopping,
       isAuthError: (err) => err instanceof StockbitError && err.kind === "auth",
     },
-    { intervalMs: interval.ms, sendAnomalies: flag("send-anomalies"), sendCalibrating: !flag("log-only-absorption") },
+    {
+      intervalMs: interval.ms,
+      sendAnomalies: flag("send-anomalies"),
+      sendCalibrating: !flag("log-only-absorption"),
+      recap: !flag("no-recap"),
+    },
   );
 
   emit({ ok: summary.ended !== "auth", type: "summary", ...summary });

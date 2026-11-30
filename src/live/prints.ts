@@ -28,7 +28,7 @@
  * Everything in this file is pure. Fetching lives in `confirm.ts`.
  */
 import { readRaw } from "./tape.js";
-import { numId, rupiahId, type Severity, type Signal } from "./signals.js";
+import { numId, rupiahId, type Severity, type Signal, type WhaleFacts } from "./signals.js";
 
 /** One print, as the tape reports it, with only what the whale logic needs. */
 export interface Print {
@@ -405,7 +405,13 @@ export function whaleSignal(
     priceBucket: Math.round(price / Math.max(1, price * 0.01)),
     at: Date.now(),
     id: { headline: headlineId, detail: detailId },
+    facts: whaleFacts(f),
   };
+}
+
+/** The side and the value a finding counted, for the log and the end-of-day recap. */
+export function whaleFacts(f: WhaleFinding): WhaleFacts {
+  return { direction: f.direction, buyValue: Math.round(f.buyValue), sellValue: Math.round(f.sellValue) };
 }
 
 /** A short follow-up for a stock already announced, in Indonesian. */
