@@ -198,7 +198,7 @@ Begitu jendela whale watch tutup pukul 16.00, grup menerima satu pesan rekap har
 - berapa saham yang HAKA dominan, HAKI dominan, dan dua arah (sisi dominan minimal 70% nilai);
 - 10 saham dengan nilai whale terbesar, masing-masing dengan sisi agresor, jumlah alert dan lanjutan,
   serta label AlfeySaham kalau ada; sisanya diringkas jadi "...dan N saham lain";
-- daftar saham yang memunculkan sinyal antrean terserap 🧽 (uji coba) beserta berapa kali;
+- jumlah sinyal antrean terserap 🧽 (uji coba) dan 10 saham yang paling sering memunculkannya;
 - catatan kalau hari itu whale watch sempat gagal membaca data pasar.
 
 Rekap dibangun dari log, bukan dari ingatan proses, jadi watcher yang di-restart siang hari tetap

@@ -74,7 +74,7 @@ test("the recap names the AlfeySaham label, the absorption trial and any outage"
     DAY,
   );
   assert.match(text, /1\. ADRO: Rp 3,00 M, HAKA 100% · 1 alert · Posisi Aktif AlfeySaham/);
-  assert.match(text, /🧽 Antrean terserap \(uji coba\): KRAS 2x, TEBE 1x/);
+  assert.match(text, /🧽 Antrean terserap \(uji coba\): 3 sinyal di 2 saham\nTerbanyak: KRAS 2x, TEBE 1x\n/);
   assert.match(text, /sempat gagal membaca data pasar 1 kali/);
 });
 
@@ -89,6 +89,19 @@ test("past the top ten the rest are counted in one line", () => {
   const text = dailyRecapText(events, DAY);
   assert.equal(text.split("\n").filter((l) => /^\d+\. /.test(l)).length, RECAP_TOP);
   assert.match(text, /\.\.\.dan 3 saham lain/);
+});
+
+test("a long absorption list is cut to the top ten, and a stock with only follow-ups shows no zero alerts", () => {
+  const events = [
+    ...Array.from({ length: RECAP_TOP + 2 }, (_, i) => ({ type: "alert", at: at("13:00"), symbol: `A${String(i).padStart(2, "0")}`, kind: "absorption" })),
+    follow("DGNS", 1e9, 0),
+  ];
+  const text = dailyRecapText(events, DAY);
+  assert.match(text, /12 sinyal di 12 saham/);
+  assert.match(text, /A09 1x, dan 2 saham lain/);
+  assert.doesNotMatch(text, /A10 1x/);
+  assert.match(text, /1\. DGNS: Rp 1,00 M, HAKA 100% · 1 lanjutan/);
+  assert.doesNotMatch(text, /· 0 alert/);
 });
 
 test("an alert from before values were logged is counted but not given a made-up value", () => {

@@ -148,7 +148,8 @@ export function dailyRecapText(events: Event[], day: string): string {
     lines.push("", "💰 Nilai terbesar:");
     list.sort((a, b) => b.buy + b.sell - (a.buy + a.sell) || b.alerts + b.follows - (a.alerts + a.follows) || a.symbol.localeCompare(b.symbol));
     list.slice(0, RECAP_TOP).forEach((s, i) => {
-      const count = [`${numId(s.alerts)} alert`, ...(s.follows ? [`${numId(s.follows)} lanjutan`] : [])].join(", ");
+      // A stock can have follow-ups with no alert of its own today (the watch slot outlived a restart).
+      const count = [...(s.alerts ? [`${numId(s.alerts)} alert`] : []), ...(s.follows ? [`${numId(s.follows)} lanjutan`] : [])].join(", ");
       lines.push(`${i + 1}. ${s.symbol}: ${sideText(s)} · ${count}${s.label ? ` · ${s.label}` : ""}`);
     });
     if (list.length > RECAP_TOP) lines.push(`...dan ${numId(list.length - RECAP_TOP)} saham lain`);
@@ -156,7 +157,11 @@ export function dailyRecapText(events: Event[], day: string): string {
 
   if (absorption.size) {
     const items = [...absorption.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    lines.push("", `🧽 Antrean terserap (uji coba): ${items.map(([sym, n]) => `${sym} ${numId(n)}x`).join(", ")}`);
+    // On 30 Nov the trial fired 125 times across 48 stocks; the full list is a wall nobody reads.
+    const total = items.reduce((n, [, c]) => n + c, 0);
+    const shown = items.slice(0, RECAP_TOP).map(([sym, n]) => `${sym} ${numId(n)}x`).join(", ");
+    const more = items.length > RECAP_TOP ? `, dan ${numId(items.length - RECAP_TOP)} saham lain` : "";
+    lines.push("", `🧽 Antrean terserap (uji coba): ${numId(total)} sinyal di ${numId(items.length)} saham`, `Terbanyak: ${shown}${more}`);
   }
   if (outages) lines.push("", `⚠️ Hari ini whale watch sempat gagal membaca data pasar ${numId(outages)} kali, jadi bisa ada yang terlewat.`);
 
