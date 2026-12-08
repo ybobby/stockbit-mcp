@@ -210,6 +210,23 @@ Setiap kirimannya juga tercatat di log (`kind: "absorption"`). `--log-only-absor
 hanya dicatat di log. Ambang ada di `ABSORPTION_DEFAULTS`
 (`src/live/absorption.ts`), batas request di `CONFIRM_LIMITS`.
 
+### Posisi terhadap support dan resistance (📍)
+
+Sejak 8 Des 2026 (owner) setiap alert whale 🐋 dan antrean terserap 🧽 mendapat satu baris di bawah
+judulnya, misalnya "📍 HAKA di resistance 2.130 (high 20 hari, jarak -0,5%)". Baris ini hanya
+menyebut posisi, belum ada verdict. Apa yang biasanya terjadi sesudah tiap posisi diukur dulu di
+`whale-alert/analisa/studi_whale.py`; verdict baru ditambahkan kalau hasil studinya bertahan.
+
+- **Level** dari bar harian SEBELUM hari ini: swing high/low 60 sesi (bar yang tegas lebih
+  tinggi/rendah dari 3 bar kiri dan kanan), high/low 20 sesi, dan high/low kemarin. Level di atas
+  close kemarin = resistance, di bawahnya = support.
+- **Pita** "di" sebuah level: 0,25 ATR(14), minimal 2 tick dan maksimal 1,5% dari harga, hanya di sisi
+  dekat. Melewati level = *tembus resistance* / *jebol support*. Di luar pita = *di tengah range*.
+- **Harga** yang dinilai: transaksi whale terbesar (atau sapuan), dan untuk 🧽 level antrean utama.
+- **Biaya**: bar harian dibaca sekali sehari per saham yang memicu alert (sekitar 6 request, 12 baris
+  per halaman), disimpan di `~/.stockbit/whale-levels.json`.
+- Posisinya ikut dicatat di log (`position`). `--no-levels` mematikan baris ini.
+
 ### Rekap sesi 1 dan rekap harian (🧾)
 
 Grup menerima dua rekap (owner, 30 Nov 2026):
@@ -278,6 +295,7 @@ lebih dari 7 menit tidak dibandingkan; bacaan baru menjadi titik awal lagi.
 - `--send-anomalies`: kirim juga anomali ke grup (default: hanya dicatat di log).
 - `--log-only-absorption`: sinyal antrean terserap 🧽 hanya dicatat di log (default: dikirim dengan tanda uji coba).
 - `--no-recap`: jangan kirim rekap sesi 1 maupun rekap harian.
+- `--no-levels`: jangan tambahkan baris posisi support/resistance 📍.
 
 ### Label posisi aktif dan kandidat AlfeySaham
 

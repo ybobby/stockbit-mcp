@@ -82,6 +82,11 @@ export interface Signal {
    * alert so the recap can be rebuilt from the log after a restart. Only whale signals carry it.
    */
   facts?: WhaleFacts;
+  /**
+   * The price the finding is about and its aggressor side, for the support/resistance line
+   * (srlevels.ts). Set by whale and absorption signals only.
+   */
+  place?: { price: number; aggressor: "buy" | "sell" | "two-way" };
 }
 
 /** What a whale finding (or its follow-up) counted: the aggressor side and the value on each side. */

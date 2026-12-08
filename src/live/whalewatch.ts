@@ -194,7 +194,13 @@ export async function lastSessionBroker(
  * the bold and colour marks at the send. Falls back to the English text for a signal that carries no
  * Indonesian.
  */
-export function whaleText(signal: Signal, now: Date, context: string[] | null, labelLine: string | null = null): string {
+export function whaleText(
+  signal: Signal,
+  now: Date,
+  context: string[] | null,
+  labelLine: string | null = null,
+  placeLine: string | null = null,
+): string {
   const words = signal.id ?? { headline: signal.headline, detail: signal.detail };
   // Until a whale is confirmed on the tape, what the screener sees is an anomaly, and the message
   // says so. The states (locked at ARB, UMA) are facts rather than anomalies and keep their own words.
@@ -206,6 +212,8 @@ export function whaleText(signal: Signal, now: Date, context: string[] | null, l
   const lines = [
     `${MARK[signal.kind] ?? "•"} ${label}${words.headline}`,
     ...(alfey ? [alfey] : []),
+    // Where the print sits against support/resistance (srlevels.ts). A position, not a verdict.
+    ...(placeLine ? [placeLine] : []),
     "",
     ...words.detail.map((d) => (/^\p{Extended_Pictographic}/u.test(d) ? d : `• ${d}`)),
   ];
@@ -269,6 +277,11 @@ export interface WhaleWatchDeps {
   recap?(day: string, part: RecapPart): string | null;
   /** Whether this moment is the midday break, when the session-1 recap goes. Absent means never. */
   isBreak?(now: Date): boolean;
+  /**
+   * The support/resistance line for a price ("📍 HAKA di resistance 2.130 (...)"), or null. May
+   * throw; a failure costs only the line.
+   */
+  placeLine?(symbol: string, price: number, aggressor: "buy" | "sell" | "two-way", now: Date): Promise<{ line: string; position: string } | null>;
   /** The AlfeySaham label for a stock ("Posisi Aktif AlfeySaham", "Kandidat per ..."), or null. */
   labelFor?(symbol: string): string | null;
   /** Bring the label list up to date before a pass. An error string goes to the log, nothing else. */
@@ -506,7 +519,15 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
       }
       const context = await contextFor(signal.symbol);
       const alfey = deps.labelFor?.(signal.symbol) ?? null;
-      await send(whaleText(signal, now, context, alfey), {
+      let place: { line: string; position: string } | null = null;
+      if (signal.place && deps.placeLine) {
+        try {
+          place = await deps.placeLine(signal.symbol, signal.place.price, signal.place.aggressor, now);
+        } catch (err) {
+          deps.record({ type: "levels-failed", symbol: signal.symbol, error: message(err) });
+        }
+      }
+      await send(whaleText(signal, now, context, alfey, place?.line ?? null), {
         type: "alert",
         at: now.toISOString(),
         symbol: signal.symbol,
@@ -518,6 +539,7 @@ export async function runWhaleWatch(deps: WhaleWatchDeps, opts: WhaleWatchOption
         ...(signal.facts ? { facts: signal.facts } : {}),
         brokerContext: context !== null,
         ...(alfey ? { label: alfey } : {}),
+        ...(place ? { position: place.position, positionLine: place.line } : {}),
       });
       summary.alertsSent++;
     }

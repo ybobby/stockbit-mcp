@@ -324,6 +324,24 @@ test("a watcher started after the close sends no recap, and a recap that throws 
   assert.equal(h.sent.length, 0);
 });
 
+test("a whale alert gets the support/resistance line under its headline, logged; a failure costs only the line", async () => {
+  const w: Signal = { ...surge, kind: "whale", symbol: "BUMI", place: { price: 130, aggressor: "buy" } };
+  const h = harness([pass({ engine: { emitted: [w, { ...w, symbol: "FAIL" }, surge], suppressed: [], marketWide: null } })]);
+  const asked: string[] = [];
+  h.deps.placeLine = async (symbol, price, aggressor) => {
+    asked.push(`${symbol} ${price} ${aggressor}`);
+    if (symbol === "FAIL") throw new Error("bars unreadable");
+    return { line: "📍 HAKA di resistance 131 (high 20 hari, jarak -0,8%)", position: "di resistance" };
+  };
+  await runWhaleWatch(h.deps, { intervalMs: 60_000, sendAnomalies: true });
+  assert.deepEqual(asked, ["BUMI 130 buy", "FAIL 130 buy"], "an anomaly carries no place and is not asked about");
+  assert.match(h.sent[0], /^<b>🐋 TEST: transaksi besar masuk<\/b>\n📍 🟢 <b>HAKA<\/b> di resistance 131/);
+  assert.doesNotMatch(h.sent[1], /📍/);
+  const bumi = h.events.find((e) => e.type === "alert" && e.symbol === "BUMI");
+  assert.equal(bumi?.position, "di resistance");
+  assert.ok(h.events.some((e) => e.type === "levels-failed" && e.symbol === "FAIL"));
+});
+
 test("a whale alert and a follow-up log the value they counted, for the recap", async () => {
   const w: Signal = { ...surge, kind: "whale", symbol: "BUMI", facts: { direction: "buy", buyValue: 9e9, sellValue: 1e9 } };
   const h = harness([

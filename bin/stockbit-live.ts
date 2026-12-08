@@ -43,6 +43,7 @@ import { parseScope, resolveScope, describeScope, inScope, ScopeParseError } fro
 import { MarketWatcher } from "../src/live/poller.js";
 import { SignalWatcher } from "../src/live/watcher.js";
 import { dailyRecapText, readDayEvents } from "../src/live/recap.js";
+import { SrCache, placeOf, srLine } from "../src/live/srlevels.js";
 import { AlfeyList } from "../src/live/alfeylist.js";
 import { compilePrompt, describeSpec } from "../src/live/promptspec.js";
 import { attribute, parseTape } from "../src/live/attribution.js";
@@ -421,6 +422,7 @@ async function watch(): Promise<void> {
   );
 
   const alfey = alfeyListFromEnv();
+  const sr = flag("no-levels") ? null : new SrCache();
   const summary = await runWhaleWatch(
     {
       newWatcher: () =>
@@ -472,6 +474,17 @@ async function watch(): Promise<void> {
         }
         emit(line);
       },
+      // Support/resistance from daily bars, read once a day per alerting stock (srlevels.ts).
+      ...(sr
+        ? {
+            placeLine: async (symbol: string, price: number, aggressor: "buy" | "sell" | "two-way", now: Date) => {
+              const lv = await sr.levels(symbol, now);
+              if (!lv) return null;
+              const place = placeOf(price, lv);
+              return { line: srLine(aggressor, place), position: place.position };
+            },
+          }
+        : {}),
       // The close's recap, from the log, so a restart during the day loses nothing (recap.ts).
       recap: (day, part) => dailyRecapText(readDayEvents(whaleLogPath(), day, dryRun), day, part),
       isBreak: (now) => !flag("always") && sessionClock(now).phase === "break",

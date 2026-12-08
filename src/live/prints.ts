@@ -411,6 +411,7 @@ export function whaleSignal(
     at: Date.now(),
     id: { headline: headlineId, detail: detailId },
     facts: whaleFacts(f),
+    ...(price > 0 ? { place: { price, aggressor: dir } } : {}),
   };
 }
 
