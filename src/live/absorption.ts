@@ -331,6 +331,7 @@ export function absorptionSignal(f: AbsorptionFinding): Signal {
 
   const price = f.levels[0]?.price ?? 0;
   return {
+    place: { price: mainLevel(f).price, aggressor: sells ? "buy" : "sell" },
     kind: "absorption",
     symbol: f.symbol,
     severity: severityOf(f.surprise),
