@@ -59,6 +59,7 @@ test("a resting offer wall taken by many small buys is absorption, with the wall
   assert.match(text, /✂️ Potongan seragam: 200 transaksi 50 lot berturut-turut/);
   assert.match(text, /🧭 Tembok jual menipis\. Antrean jual di 412 masih ada \(sisa 35\.000 lot\)/);
   assert.doesNotMatch(text, /bandar|broker|pelaku/i, "the pattern only, never who");
+  assert.deepEqual(absorptionSignal(f).place, { price: 412, aggressor: "buy" }, "the offer side is lifted by HAKA");
 });
 
 test("a level taken far beyond what was resting shows the top-up", () => {
